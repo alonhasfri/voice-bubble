@@ -36,3 +36,12 @@ class CloudWavTest {
         org.junit.Assert.assertNull(GoogleSpeech.locale("auto"))
     }
 }
+
+class MegaChooseTest {
+    @org.junit.Test fun sameWordsKeepsFirst() {
+        // No context needed when they agree or one is missing.
+        org.junit.Assert.assertEquals("Hello there.", Mega.choose(android.content.ContextWrapper(null), "Hello there.", "hello there"))
+        org.junit.Assert.assertEquals("hi", Mega.choose(android.content.ContextWrapper(null), null, "hi"))
+        org.junit.Assert.assertEquals("hi", Mega.choose(android.content.ContextWrapper(null), "hi", null))
+    }
+}

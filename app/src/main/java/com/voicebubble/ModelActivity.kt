@@ -28,6 +28,21 @@ class ModelActivity : Screen() {
                 "If you speak English, pick an English model: they're more accurate and never mistake your language.")
             .apply { setPaddingRelative(dp(4), dp(14), dp(4), 0) })
 
+        // Mega: picks the best engine by itself.
+        page.addView(Ui.sectionTitle(this, "Easiest"))
+        page.addView(engineCard(prefs, "mega", R.drawable.ui_star, "gold", "Mega · picks the best (recommended)",
+            "Uses the best engine for each dictation by itself: Deepgram → Groq → Google, and Parakeet with no internet. " +
+                "Skips one that can't work right now (a call, no internet, credit used up). Add the keys below for the best results.") {
+            prefs.engine = "mega"; refreshBubble(); render()
+        }, Ui.lp(this, 4))
+        if (prefs.engine == "mega") page.addView(Ui.group(this, listOf(
+            Ui.switchRow(this, R.drawable.ui_target, "purple", "Double-check (Mega Best)",
+                if (Deepgram.hasKey(this) && Cloud.hasKey(this)) "Deepgram and Groq both hear it; the better text wins. About a second slower"
+                else "Needs both a Deepgram and a Groq key", with(Mega) { this@ModelActivity.megaBest }) { on ->
+                with(Mega) { this@ModelActivity.megaBest = on }
+            },
+        )), Ui.lp(this, 10))
+
         // The fast, accurate engines (they use the internet).
         page.addView(Ui.sectionTitle(this, "Fastest and most accurate"))
         val gOk = GoogleSpeech.available(this)

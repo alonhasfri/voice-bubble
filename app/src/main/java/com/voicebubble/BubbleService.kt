@@ -43,6 +43,8 @@ class BubbleService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.voicebubble.STOP"
+        /** Started from the tile: no "open the app" message if it can't start this way. */
+        const val EXTRA_QUIET = "quiet"
         private const val CHANNEL = "bubble"
         private const val HOLD_MS = 900L
         @Volatile var running = false
@@ -104,7 +106,9 @@ class BubbleService : Service() {
                 startForeground(1, notification())
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Open Voice Bubble and press Start", Toast.LENGTH_LONG).show()
+            // From the tile, it quietly tries the other way (a see-through screen) instead.
+            if (intent?.getBooleanExtra(EXTRA_QUIET, false) != true)
+                Toast.makeText(this, "Open Voice Bubble and press Start", Toast.LENGTH_LONG).show()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -608,6 +612,8 @@ class BubbleService : Service() {
         var parakeet = false
         /** The Deepgram engine: audio streamed, words back as you talk. */
         var deepgram: Deepgram.Stream? = null
+        /** Mega Best: Groq also turns the whole recording into text, and the better one is kept. */
+        var doubleCheck = false
         var cloudLang = "auto"
         var cloudToEnglish = false
     }
@@ -644,8 +650,14 @@ class BubbleService : Service() {
 
     private fun startRecording() {
         var chosen = Models.byId(prefs.modelId)
-        if (!Setup.modelReady(this) && !(prefs.engine == "cloud" && Cloud.hasKey(this)) &&
-            !(prefs.engine == "deepgram" && Deepgram.hasKey(this)) && !Parakeet.ready(this)) {
+        // Mega picks the engine for this dictation; otherwise the one you chose.
+        val net = online()
+        val call = inCall()
+        val mega = prefs.engine == "mega"
+        val engine = if (mega) Mega.pick(this, Styles.langFor(this, AppDetector.current(this)) ?: prefs.lang, net, call,
+            Models.isDownloaded(this, chosen)) else prefs.engine
+        if (!Setup.modelReady(this) && !(engine == "cloud" && Cloud.hasKey(this)) &&
+            !(engine == "deepgram" && Deepgram.hasKey(this)) && !Parakeet.ready(this)) {
             toast("Open Voice Bubble and download the speech model first")
             return
         }
@@ -670,12 +682,10 @@ class BubbleService : Service() {
             listOf(prefs.commandWord + ".", Words.prompt(this), Adapt.prompt(this)).filter { it.isNotBlank() }.joinToString(" "),
             toEnglish, aiTarget, prefs.commandWord)
         // No internet, or on a call: the online engines can't be used, so the offline backup (Parakeet) takes over.
-        val net = online()
-        val call = inCall()
-        val wantOnline = prefs.engine == "google" || prefs.engine == "cloud" || prefs.engine == "deepgram"
+        val wantOnline = engine == "google" || engine == "cloud" || engine == "deepgram"
         val spokenLang = appLang ?: prefs.lang
-        val backupNeeded = wantOnline && (!net || (call && prefs.engine == "google"))
-        if (prefs.engine == "parakeet" || backupNeeded) {
+        val backupNeeded = wantOnline && (!net || (call && engine == "google"))
+        if (engine == "parakeet" || backupNeeded) {
             if (Parakeet.ready(this) && Parakeet.supports(spokenLang)) {
                 s.parakeet = true
                 s.cloudLang = spokenLang
@@ -687,7 +697,7 @@ class BubbleService : Service() {
             } else if (backupNeeded) toast(if (!net) "No internet: using the phone's Whisper model" else "On a call: using the phone's Whisper model")
         }
         // Google engine: Android's own recognizer listens (not our recorder).
-        if (!backupNeeded && prefs.engine == "google" && GoogleSpeech.available(this)) {
+        if (!backupNeeded && engine == "google" && GoogleSpeech.available(this)) {
             if (toEnglish && !Ai.hasKey(this)) toast("Translating into English with Google speech needs an AI key: typing as said")
             val gs = Session(s.token, app, s.cat, s.style, s.modelPath, appLang ?: prefs.lang, false, s.prompt, false,
                 target?.takeIf { Ai.hasKey(this) }, s.word)
@@ -695,19 +705,21 @@ class BubbleService : Service() {
             return
         }
         // Cloud engine: Whisper on Groq turns the parts into text (more accurate than the phone).
-        if (!backupNeeded && prefs.engine == "cloud" && Cloud.hasKey(this)) {
+        if (!backupNeeded && engine == "cloud" && Cloud.hasKey(this)) {
             s.cloud = true
             s.cloudLang = appLang ?: prefs.lang
             s.cloudToEnglish = target.equals("English", true)
         }
         // Deepgram: stream the audio, the words come back while you talk.
-        if (!backupNeeded && prefs.engine == "deepgram" && Deepgram.hasKey(this)) {
+        if (!backupNeeded && engine == "deepgram" && Deepgram.hasKey(this)) {
             val d = Deepgram.Stream(Deepgram.key(this), spokenLang) { t -> main.post { if (s.token == sessionToken) typeLive(s, t) } }
             runCatching { d.start() }.onSuccess { s.deepgram = d; s.whisperFinal = false; s.cloudLang = spokenLang }
+            // Mega Best: Groq hears the same recording too, and the better text wins.
+            s.doubleCheck = mega && with(Mega) { megaBest } && Mega.canDoubleCheck(this)
         }
         // Live engine: English, no on-phone translation (Whisper does that), model downloaded and loaded.
         // Live engine: English (anything unless this app is set to another language), no on-phone translation.
-        if (prefs.engine == "live" && (appLang == null || appLang == "en") && !toEnglish) {
+        if (engine == "live" && (appLang == null || appLang == "en") && !toEnglish) {
             val lm = Live.byId(prefs.liveModelId)
             when {
                 !Live.isDownloaded(this, lm) -> { prefs.liveStatus = "model not downloaded"; toast("Live model not downloaded: using Whisper") }
@@ -853,6 +865,8 @@ class BubbleService : Service() {
             val whisperLocal = { runCatching { Whisper.transcribe(s.modelPath, trimmed, s.lang, prompt, s.extra, s.toEnglish) }.getOrNull() }
             val txt = if (!hasSpeech(trimmed)) "" else if (s.cloud) {
                 try { Cloud.transcribe(this, trimmed, s.cloudLang, prompt, s.cloudToEnglish) } catch (e: Cloud.Failure) {
+                    if (e.message?.contains("limit") == true) Mega.rest(this, "cloud", 1.0)
+                    if (e.message?.contains("key") == true) Mega.rest(this, "cloud", 6.0)
                     // Can't reach Groq: Parakeet (offline), else the phone's Whisper model.
                     val p = Parakeet.ready(this) && Parakeet.supports(s.cloudLang)
                     val local = java.io.File(s.modelPath).exists()
@@ -909,7 +923,24 @@ class BubbleService : Service() {
             val dg = s.deepgram
             if (dg != null) {
                 if (audio.size > s.fed) dg.feed(audio.copyOfRange(s.fed, audio.size))
-                val streamed = dg.finish()?.let { clean(it) }?.takeIf { it.isNotEmpty() }
+                // Mega Best: Groq works on the same recording at the same time.
+                val trimmedAll = Audio.trimSilence(audio)
+                val groqJob = if (s.doubleCheck && trimmedAll.size < Recorder.RATE * 600) java.util.concurrent.FutureTask {
+                    try { Cloud.transcribe(this, trimmedAll, s.cloudLang, s.prompt) } catch (e: Cloud.Failure) {
+                        if (e.message?.contains("limit") == true) Mega.rest(this, "cloud", 1.0); null
+                    }
+                }.also { Thread(it).start() } else null
+                var streamed = dg.finish()?.let { clean(it) }?.takeIf { it.isNotEmpty() }
+                dg.error?.let { e ->
+                    when {
+                        "credit" in e || "key" in e -> Mega.rest(this, "deepgram", 6.0)
+                        "language" in e -> Mega.deepgramBadLang(this, s.cloudLang)
+                    }
+                }
+                if (groqJob != null) {
+                    val groq = runCatching { groqJob.get(8, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()?.let { clean(it) }
+                    streamed = Mega.choose(this, streamed, groq)?.takeIf { it.isNotEmpty() }
+                }
                 // Streaming didn't work: the whole recording to Deepgram at once, else Parakeet, else the phone model.
                 said = streamed ?: Deepgram.transcribe(this, Audio.trimSilence(audio), s.cloudLang)?.let { clean(it) }?.takeIf { it.isNotEmpty() }
                     ?: (if (Parakeet.ready(this)) Parakeet.transcribe(this, Audio.trimSilence(audio)) else null)?.let { clean(it) }?.takeIf { it.isNotEmpty() }

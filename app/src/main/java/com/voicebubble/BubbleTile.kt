@@ -25,9 +25,22 @@ class BubbleTile : TileService() {
             qsTile?.apply { state = Tile.STATE_INACTIVE; updateTile() }
             return
         }
-        // The microphone may only start while one of the app's screens is open, so a see-through
-        // screen opens for a moment, starts the bubble and closes again.
-        val i = Intent(this, StartBubbleActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!Setup.readyToStart(this)) { openApp(StartBubbleActivity::class.java); return }
+        // Straight on, without opening anything (Android allows it from a tile tap on most phones).
+        runCatching { startForegroundService(Intent(this, BubbleService::class.java).putExtra(BubbleService.EXTRA_QUIET, true)) }
+        android.os.Handler(mainLooper).postDelayed({
+            if (BubbleService.running) {
+                qsTile?.apply { state = Tile.STATE_ACTIVE; if (Build.VERSION.SDK_INT >= 29) subtitle = "On"; updateTile() }
+            } else {
+                // This phone wants one of the app's screens open to give the bubble the microphone: a see-through one
+                // opens for a moment, starts it and closes.
+                openApp(StartBubbleActivity::class.java)
+            }
+        }, 700)
+    }
+
+    private fun openApp(c: Class<*>) {
+        val i = Intent(this, c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE))
         } else {

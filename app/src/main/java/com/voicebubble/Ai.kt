@@ -229,6 +229,13 @@ object Ai {
         // A few of the app's own drawn skins as earlier answers: the format and the level of detail to aim for.
         shots = SkinArt.examplesFor(c, description))
 
+    /** Mega Best: two speech engines heard the same thing; the single most likely correct text, from their words only. */
+    fun mergeTranscripts(c: Context, a: String, b: String): String = ask(c,
+        "Two speech recognizers transcribed the same dictation. Write the single most likely correct transcript. " +
+            "Use only words that appear in one of the two versions; never add, rephrase, summarise, translate or answer. " +
+            "Keep punctuation natural. Reply with only the transcript.",
+        "Version A: $a\nVersion B: $b").trim().trim('"')
+
     /** Three short replies the user could send next in the chat on screen. */
     fun replies(c: Context, chat: String, instruction: String): List<String> {
         val out = ask(c,

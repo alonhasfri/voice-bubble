@@ -25,7 +25,8 @@ object Setup {
             (p.engine == "google" && GoogleSpeech.available(c)) ||
             (p.engine == "cloud" && Cloud.hasKey(c)) ||
             (p.engine == "parakeet" && Parakeet.ready(c)) ||
-            (p.engine == "deepgram" && Deepgram.hasKey(c))
+            (p.engine == "deepgram" && Deepgram.hasKey(c)) ||
+            (p.engine == "mega" && (Deepgram.hasKey(c) || Cloud.hasKey(c) || GoogleSpeech.available(c) || Parakeet.ready(c)))
     }
 
     fun askMic(a: Activity) {

@@ -21,6 +21,12 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   dictating during calls). Can also be picked as the main engine.
 - "deepgram" engine (`Deepgram.kt`): Nova-3 streamed over a WebSocket (OkHttp) as you talk, user's own key; falls back
   to one Deepgram upload, then Parakeet, then Whisper.
+- "mega" engine (`Mega.kt`): picks per dictation Deepgram → Groq → Google → Parakeet → Whisper, skipping ones that
+  can't work now (no key/internet, call for Google, unsupported language, recent credit/limit failure: `Mega.rest`).
+  "Double-check (Mega Best)": Groq hears the same recording next to Deepgram; `Mega.choose` keeps the better text
+  (AI merge from their words only, else heuristic).
+- Quick Settings tile starts the bubble directly (no app screen); only if Android refuses does it fall back to the
+  see-through StartBubbleActivity.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's
   own key: OpenRouter `sk-or-` (usual, free), Claude `sk-ant`, or Gemini.
 - Two APKs:

@@ -77,15 +77,15 @@ class MainActivity : Screen() {
 
         // Still on a phone model: point to the faster, more accurate engine once.
         val prefs = Prefs(this)
-        if (prefs.engine != "google" && prefs.engine != "cloud" && GoogleSpeech.available(this) &&
+        if (prefs.engine !in listOf("google", "cloud", "deepgram", "mega") && GoogleSpeech.available(this) &&
             !getSharedPreferences("voice", MODE_PRIVATE).getBoolean("googleTipDone", false)) {
             page.addView(Ui.card(this).apply {
                 background = Ui.rounded(Ui.tone(this@MainActivity, "gold").first, dp(20).toFloat())
-                addView(Ui.row(this@MainActivity, R.drawable.ui_zap, "gold", "Faster and more accurate: Google speech",
-                    sub = "The same kind of speech-to-text as Gboard voice typing: words appear as you talk. Tap to switch (change back any time in Speech model)") {
-                    prefs.engine = "google"
+                addView(Ui.row(this@MainActivity, R.drawable.ui_zap, "gold", "Faster and more accurate: Mega",
+                    sub = "Picks the best speech engine by itself (Google, like Gboard, with no keys; Deepgram or Groq if you add one). Tap to switch") {
+                    prefs.engine = "mega"
                     getSharedPreferences("voice", MODE_PRIVATE).edit().putBoolean("googleTipDone", true).apply()
-                    refreshBubble(); toast("Google speech on ✓"); render()
+                    refreshBubble(); toast("Mega on ✓"); render()
                 })
             }, Ui.lp(this, 14))
         }
@@ -131,6 +131,7 @@ class MainActivity : Screen() {
             "cloud" -> "Cloud Whisper"
             "parakeet" -> "Parakeet (offline)"
             "deepgram" -> "Deepgram"
+            "mega" -> if (with(Mega) { megaBest }) "Mega Best" else "Mega Auto"
             "live" -> Live.byId(prefs.liveModelId).title
             else -> Models.byId(prefs.modelId).title.substringBefore(" (")
         }
