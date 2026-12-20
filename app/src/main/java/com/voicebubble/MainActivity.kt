@@ -126,15 +126,7 @@ class MainActivity : Screen() {
     /** The things you use most, as big tiles (two to a row). */
     private fun tiles(): View {
         val prefs = Prefs(this)
-        val model = when (prefs.engine) {
-            "google" -> "Google · like Gboard"
-            "cloud" -> "Cloud Whisper"
-            "parakeet" -> "Parakeet (offline)"
-            "deepgram" -> "Deepgram"
-            "mega" -> if (with(Mega) { megaBest }) "Mega Best" else "Mega Auto"
-            "live" -> Live.byId(prefs.liveModelId).title
-            else -> Models.byId(prefs.modelId).title.substringBefore(" (")
-        }
+        val model = Mega.engineName(this)
         val items = listOf(
             Tile(R.drawable.ui_user, "orange", "Talk like", prefs.persona ?: "Normal") { pickPersona() },
             Tile(R.drawable.ui_star, "gold", "Bubble skin", Skins.byId(this, prefs.skin).title) { startActivity(Intent(this, SkinsActivity::class.java)) },
@@ -299,8 +291,7 @@ class MainActivity : Screen() {
         val live = prefs.engine == "live"
         val rows = mutableListOf<View>(
             Ui.row(this, R.drawable.ui_cpu, "purple", "Speech model",
-                value = when (prefs.engine) { "google" -> "Google"; "cloud" -> "Cloud Whisper"; "parakeet" -> "Parakeet"; "deepgram" -> "Deepgram"
-                    else -> (if (live) Live.byId(prefs.liveModelId).title else model.title).substringBefore(" (") } +
+                value = Mega.engineName(this) +
                     if (Setup.modelReady(this)) "" else " · download",
                 valueColor = if (Setup.modelReady(this)) null else p.danger) {
                 startActivity(Intent(this, ModelActivity::class.java))

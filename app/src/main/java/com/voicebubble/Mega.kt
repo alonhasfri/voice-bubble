@@ -17,6 +17,20 @@ object Mega {
         get() = sp(this).getBoolean("megaBest", false)
         set(v) = sp(this).edit().putBoolean("megaBest", v).apply()
 
+    /** The engine's name as shown everywhere (Home tile, Options, quick menu). */
+    fun engineName(c: Context): String {
+        val p = Prefs(c)
+        return when (p.engine) {
+            "mega" -> if (c.megaBest) "Mega Best" else "Mega Auto"
+            "deepgram" -> "Deepgram"
+            "cloud" -> "Groq (Cloud Whisper)"
+            "google" -> "Google · like Gboard"
+            "parakeet" -> "Parakeet (offline)"
+            "live" -> Live.byId(p.liveModelId).title
+            else -> Models.byId(p.modelId).title.substringBefore(" (")
+        }
+    }
+
     private fun skipped(c: Context, engine: String) = sp(c).getLong("megaSkip_$engine", 0) > System.currentTimeMillis()
 
     /** An engine failed in a way that won't fix itself soon: leave it out for a while. */
