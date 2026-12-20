@@ -5,6 +5,10 @@ on:
     branches: [main]
 permissions:
   contents: write
+# One build at a time, so each one sees the version the one before it published (2.0, then 2.0.1…).
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   # The version people see (2.0, 2.1, 3.0…) comes from the VERSION file; a second build of the same version gets
   # a third number (2.0.1, 2.0.2). The build number (VERSION_CODE) still climbs every time, so updates install.
