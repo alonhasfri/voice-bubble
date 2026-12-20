@@ -169,6 +169,14 @@ object Ai {
             "\"Translation:\"), no quotes, no explanation.",
         "Translate the text between the tags into $language.\n<text>\n$text\n</text>" + limitNote(maxChars) + chatNote(c) + namesNote(c)), language)
 
+    /** One piece of a longer message (translating while you talk); [before] is the piece before it, for meaning only. */
+    fun translateChunk(c: Context, text: String, language: String, before: String?): String = cleanTranslation(ask(c,
+        "You translate text someone dictated by voice, one piece at a time; the pieces are joined into one chat message. " +
+            "Keep the tone, names and emoji. Translate only the text between the tags. Reply with only its translation: " +
+            "no label, no quotes, no explanation.",
+        (if (!before.isNullOrBlank()) "The piece before (already translated, for meaning only, don't translate it): $before\n\n" else "") +
+            "Translate the text between the tags into $language.\n<text>\n$text\n</text>" + namesNote(c)), language)
+
     /** Removes labels some AIs add anyway ("Message in Hebrew:", "Translation:", "**Hebrew:**", <text> tags). */
     fun cleanTranslation(out: String, language: String): String {
         var t = out.replace("<text>", "").replace("</text>", "").replace("**", "").trim()
@@ -228,6 +236,17 @@ object Ai {
         accept = { SkinArt.parseSpec(it, minShapes = 8) != null },
         // A few of the app's own drawn skins as earlier answers: the format and the level of detail to aim for.
         shots = SkinArt.examplesFor(c, description))
+
+    /**
+     * "correction, author, like the author of a book": the recognizer got a word wrong; only that is fixed.
+     */
+    fun correctMisheard(c: Context, text: String, correction: String): String = ask(c,
+        "You fix one speech-recognition mistake. The text was dictated by voice. The user says a word (or a few) came out " +
+            "wrong and tells you the right word, sometimes with a hint to tell which it is (for example \"author, like the author " +
+            "of a book\" means a word that sounds like author, such as \"offer\", should be \"author\"). Replace only the misheard " +
+            "word or words with the correct ones; keep every other word, the order and the punctuation exactly. " +
+            "The hint is not part of the text. Reply with only the corrected text.",
+        "Text: $text\nCorrection: $correction").trim().trim('"')
 
     /** Mega Best: two speech engines heard the same thing; the single most likely correct text, from their words only. */
     fun mergeTranscripts(c: Context, a: String, b: String): String = ask(c,

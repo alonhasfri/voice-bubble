@@ -29,7 +29,11 @@ object Deepgram {
     /** "auto" = Nova-3's multilingual mode; otherwise the language you speak. */
     private fun langParam(lang: String) = if (lang == "auto" || lang.isBlank()) "multi" else lang
 
-    private fun query(lang: String) = "model=nova-3&smart_format=true&punctuate=true&language=${langParam(lang)}"
+    /** Words Deepgram should hear well (your command word): "keyterm" works for English. */
+    @Volatile var keyterms: List<String> = emptyList()
+
+    private fun query(lang: String) = "model=nova-3&smart_format=true&punctuate=true&language=${langParam(lang)}" +
+        (if (lang == "en") keyterms.joinToString("") { "&keyterm=" + java.net.URLEncoder.encode(it, "UTF-8") } else "")
 
     fun pcm(samples: FloatArray): ByteArray {
         val b = ByteArray(samples.size * 2)

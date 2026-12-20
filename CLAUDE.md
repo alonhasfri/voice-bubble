@@ -25,6 +25,12 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   can't work now (no key/internet, call for Google, unsupported language, recent credit/limit failure: `Mega.rest`).
   "Double-check (Mega Best)": Groq hears the same recording next to Deepgram; `Mega.choose` keeps the better text
   (AI merge from their words only, else heuristic).
+- Translating while you talk: `PreTranslate.kt` translates finished sentences (or ~12-word pieces) in parallel while
+  you keep talking, shown next to the bubble only; on stop just the last piece is left (`Ai.translateChunk`).
+- Commands: the command word is matched by sound, also when heard in another alphabet (`Commands.skeleton`, Hebrew /
+  Cyrillic → Latin consonants), and boosted in Google (EXTRA_BIASING_STRINGS) and Deepgram (keyterm, English).
+  "<word>, correction, author (like the author of a book)" fixes a misheard word in the last text (`Cmd.Correct`,
+  "X not Y" without AI, `Ai.correctMisheard` with AI).
 - Quick Settings tile starts the bubble directly (no app screen); only if Android refuses does it fall back to the
   see-through StartBubbleActivity.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's

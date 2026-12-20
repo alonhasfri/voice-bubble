@@ -604,6 +604,8 @@ class BubbleService : Service() {
         /** Your words before the AI step, ready to type if you tap "✕ Normal" while the AI works. */
         @Volatile var plain: String? = null
         var preWords = 0                    // words in the last text sent off (only send again once it grew)
+        /** Translating while you talk, piece by piece. */
+        @Volatile var pre: PreTranslate? = null
         /** The Google engine (Android's speech recognizer), when it's the one listening. */
         var google: GoogleSpeech? = null
         /** The Cloud engine (Whisper on Groq) turns the parts into text, in this language. */
@@ -712,6 +714,7 @@ class BubbleService : Service() {
         }
         // Deepgram: stream the audio, the words come back while you talk.
         if (!backupNeeded && engine == "deepgram" && Deepgram.hasKey(this)) {
+            Deepgram.keyterms = listOf(prefs.commandWord) + Words.dictionary(this).take(20)
             val d = Deepgram.Stream(Deepgram.key(this), spokenLang) { t -> main.post { if (s.token == sessionToken) typeLive(s, t) } }
             runCatching { d.start() }.onSuccess { s.deepgram = d; s.whisperFinal = false; s.cloudLang = spokenLang }
             // Mega Best: Groq hears the same recording too, and the better text wins.
@@ -755,7 +758,7 @@ class BubbleService : Service() {
     private fun startGoogle(s: Session, lang: String) {
         s.limit = Limit.forApp(this, s.app)
         s.whisperFinal = false
-        val g = GoogleSpeech(this, lang,
+        val g = GoogleSpeech(this, lang, listOf(prefs.commandWord) + Words.dictionary(this).take(20),
             onText = { t -> if (s.token == sessionToken && googleOn) typeLive(s, t) },
             onLevel = { googleLevel = it })
         s.google = g
@@ -985,6 +988,8 @@ class BubbleService : Service() {
                     before == null -> runCommand(cmd)
                     // "…text…, out of context, make this longer": rewrite what you just said, then type it.
                     cmd is Commands.Cmd.Rewrite -> rewrite(cmd.instruction, before, s.limit)
+                    // "…text…, out of context, correction, author": fixed before it's typed.
+                    cmd is Commands.Cmd.Correct -> correct(cmd.what, before, s.limit)
                     // "…text…, out of context, short": that length from now on, starting with this text.
                     cmd is Commands.Cmd.Length && Ai.hasKey(this) && (cmd.length.isNotEmpty() || prefs.persona != null) -> {
                         runCommand(cmd)
@@ -1042,26 +1047,21 @@ class BubbleService : Service() {
     }
 
     /**
-     * Translating while you talk: each time a good bit more has been said, the text so far is translated in
-     * the background. One at a time; the newest text waits its turn.
+     * Translating while you talk, piece by piece (see [PreTranslate]): finished sentences are translated while you
+     * say the next ones. Shown next to the bubble, never typed until you stop.
      */
     private fun pretranslate(s: Session, raw: String) {
         val target = s.aiTarget ?: return
-        if (prefs.persona != null || !Ai.hasKey(this)) return
-        val words = raw.split(Regex("\\s+")).count { it.isNotBlank() }
-        if (words < 3 || words - s.preWords < 4) return   // wait until there's a few more words
+        if (prefs.persona != null || !Ai.hasKey(this) || s.plainOnly) return
+        val pre = s.pre ?: PreTranslate(applicationContext, target) {
+            main.post { val t = s.pre?.preview().orEmpty(); if (s.token == sessionToken && t.isNotEmpty()) showLiveText("→ $t …") }
+        }.also { s.pre = it }
         if (s.preBusy) { s.preWanted = raw; return }
-        s.preWords = words
         s.preBusy = true
         aiWorker.execute {
             var next: String? = raw
             while (next != null && s.token == sessionToken) {
-                val src = runCatching { process(next!!, s.style, s.cat) }.getOrDefault(next!!)
-                val out = runCatching { Ai.translate(this, src, target) }.getOrNull()
-                if (out != null && s.token == sessionToken) {
-                    s.preSrc = src; s.preOut = out
-                    main.post { if (s.token == sessionToken) showLiveText("→ $out") }
-                }
+                pre.feed(runCatching { process(next!!, s.style, s.cat) }.getOrDefault(next!!))
                 next = s.preWanted?.takeIf { it != next }
                 s.preWanted = null
             }
@@ -1069,25 +1069,13 @@ class BubbleService : Service() {
         }
     }
 
-    /** The final translation: reuses what was translated while you talked, so only the last words are left. */
+    /** The final translation: the pieces translated while you talked, plus the last one. */
     private fun finishTranslation(s: Session, text: String, usePre: Boolean): String {
         val target = s.aiTarget!!
         if (usePre) {
-            // A translation already on its way is usually almost the whole thing: wait for it (briefly).
-            val until = System.currentTimeMillis() + 12_000
-            while (s.preBusy && System.currentTimeMillis() < until) Thread.sleep(40)
-            val src = s.preSrc
-            val out = s.preOut
-            if (src != null && out != null) {
-                if (src == text) return out
-                val stem = src.trimEnd('.', ',', '!', '?', ' ')
-                if (stem.length >= 8 && text.startsWith(stem)) {
-                    val tail = text.substring(stem.length).trimStart('.', ',', '!', '?', ' ')
-                    if (tail.isEmpty()) return out
-                    // Just the new words (much quicker than the whole message again).
-                    return out.trimEnd() + " " + Ai.translate(this, tail, target)
-                }
-            }
+            val until = System.currentTimeMillis() + 3000
+            while (s.preBusy && System.currentTimeMillis() < until) Thread.sleep(30)
+            s.pre?.finish(text)?.let { return it }
         }
         return Ai.translate(this, text, target, s.limit)
     }
@@ -1096,6 +1084,7 @@ class BubbleService : Service() {
     private fun endSession() {
         session?.live?.let { l -> worker.execute { l.cancel() } }
         session?.google?.cancel(); googleOn = false
+        session?.pre?.close()
         session?.deepgram?.let { d -> if (!working) d.cancel() }
         session = null
         sessionToken++
@@ -1115,7 +1104,7 @@ class BubbleService : Service() {
         // Translating: the words aren't typed (they'd be in the wrong language); the translation so far is shown instead.
         if (s.aiTarget != null) {
             if (!s.whisperFinal) pretranslate(s, raw)
-            showLiveText(s.preOut?.let { "→ $it" } ?: text)
+            showLiveText(s.pre?.preview()?.takeIf { it.isNotEmpty() }?.let { "→ $it …" } ?: text)
             return
         }
         val svc = InsertService.instance
@@ -1333,8 +1322,39 @@ class BubbleService : Service() {
                     else -> "AI text: ${Ai.lengthName(cmd.length).lowercase()} from now on"
                 })
             }
+            is Commands.Cmd.Correct -> correct(cmd.what)
             is Commands.Cmd.Unknown -> toast("Didn't get that command: \"${cmd.said.take(40)}\"")
         }
+    }
+
+    /** "out of context, correction, author (like the author of a book)": fixes the misheard word in the last text. */
+    private fun correct(what: String, fresh: String? = null, limit: Int? = null) {
+        val text = fresh ?: lastText ?: run { toast("Dictate something first, then say the correction"); return }
+        // Without AI: "X not Y" / "Y instead of X" / "X to Y" swap the word.
+        val simple = Regex("(?i)^(.+?)\\s+(?:not|instead of)\\s+(.+)$").find(what)?.let { m -> m.groupValues[2].trim() to m.groupValues[1].trim() }
+            ?: Regex("(?i)^(.+?)\\s+(?:to|into|should be|with)\\s+(.+)$").find(what)?.let { m -> m.groupValues[1].trim() to m.groupValues[2].trim() }
+        val swapped = simple?.let { (wrong, right) ->
+            Regex("(?i)\\b" + Regex.escape(wrong) + "\\b").takeIf { it.containsMatchIn(text) }?.replace(text, right)
+        }
+        fun apply(out: String) {
+            if (fresh != null) { deliver(out, limit); return }
+            lastText = out
+            if (InsertService.instance?.replaceLast(out) == true) { buzz(15); toast("Corrected ✓"); showUndo() }
+            else { copyOut(out); toast("Corrected text copied: paste it over the old one") }
+        }
+        if (swapped != null) { apply(swapped); return }
+        if (!Ai.hasKey(this)) {
+            toast("Say it as \"correction, author not offer\" (or add an AI key for smarter corrections)")
+            fresh?.let { deliver(it, limit) }
+            return
+        }
+        aiJob({
+            val out = Ai.correctMisheard(this, text, what)
+            // Only a word or two may change.
+            val a = text.split(Regex("\\s+")); val b = out.split(Regex("\\s+"))
+            if (out.isBlank() || Math.abs(a.size - b.size) > 3) throw Ai.Failure("the AI changed too much, so nothing was changed")
+            out
+        }, onFail = { fresh?.let { deliver(it, limit) } }) { out -> apply(out) }
     }
 
     /** "rewrite, make this more polite": the AI rewrites your last dictation and swaps it in. */

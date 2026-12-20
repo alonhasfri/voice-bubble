@@ -45,3 +45,27 @@ class MegaChooseTest {
         org.junit.Assert.assertEquals("hi", Mega.choose(android.content.ContextWrapper(null), "hi", null))
     }
 }
+
+class CommandsClearerTest {
+    @org.junit.Test fun hebrewLettersCommandWord() {
+        // Talking Hebrew, the English command word comes out in Hebrew letters.
+        val s = Commands.split("אאוט אוף קונטקסט, translate to Spanish")
+        org.junit.Assert.assertEquals(Commands.Cmd.Translate("spanish"), s?.cmd)
+        org.junit.Assert.assertEquals(Commands.skeleton("out of context"), Commands.skeleton("אאוט אוף קונטקסט"))
+    }
+
+    @org.junit.Test fun correction() {
+        org.junit.Assert.assertEquals(Commands.Cmd.Correct("author, like the author of this book"),
+            Commands.parse("out of context, correction, author, like the author of this book"))
+        org.junit.Assert.assertEquals(Commands.Cmd.Correct("offer to author"), Commands.parse("out of context, correct offer to author"))
+        org.junit.Assert.assertEquals(Commands.Cmd.Correct("author not offer"), Commands.parse("out of context, I meant author not offer"))
+    }
+
+    @org.junit.Test fun translatePieces() {
+        org.junit.Assert.assertEquals(listOf("One two.", "Three four?", "Five"), PreTranslate.chunks("One two. Three four? Five"))
+        val long = (1..30).joinToString(" ") { "w$it" }
+        val parts = PreTranslate.chunks(long)
+        org.junit.Assert.assertTrue(parts.size >= 2)
+        org.junit.Assert.assertEquals(long, parts.joinToString(" "))
+    }
+}

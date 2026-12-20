@@ -169,6 +169,7 @@ object Engine {
             when {
                 before == null -> runCommand(cmd)
                 cmd is Commands.Cmd.Rewrite -> rewrite(cmd.instruction, before, s.limit)
+                cmd is Commands.Cmd.Correct -> correct(cmd.what, before)
                 else -> { deliver(finishForApp(s.app, before, s.limit)); Stats.record(ctx, before, seconds, s.app); runCommand(cmd) }
             }
             return
@@ -309,6 +310,7 @@ object Engine {
                 })
             }
             is Commands.Cmd.Length -> { prefs.aiLength = cmd.length; toast("AI text: ${Ai.lengthName(cmd.length).lowercase()}") }
+            is Commands.Cmd.Correct -> correct(cmd.what, null)
             is Commands.Cmd.Unknown -> toast("Didn't get that command: \"${cmd.said.take(40)}\"")
         }
         Bubble.refresh()
@@ -333,6 +335,21 @@ object Engine {
         }
         try { swapIn(Ai.rewrite(ctx, text, instr, limit, who = who), fresh != null) }
         catch (e: Ai.Failure) { toast("AI: ${e.message}"); fresh?.let { deliver(it) } }
+    }
+
+    /** "correction, author (like the author of a book)": fixes the misheard word in the last text. */
+    private fun correct(what: String, fresh: String?) {
+        val text = fresh ?: Typer.last ?: run { toast("Dictate something first, then say the correction"); return }
+        val simple = Regex("(?i)^(.+?)\\s+(?:not|instead of)\\s+(.+)$").find(what)?.let { m -> m.groupValues[2].trim() to m.groupValues[1].trim() }
+            ?: Regex("(?i)^(.+?)\\s+(?:to|into|should be|with)\\s+(.+)$").find(what)?.let { m -> m.groupValues[1].trim() to m.groupValues[2].trim() }
+        val swapped = simple?.let { (wrong, right) ->
+            Regex("(?i)\\b" + Regex.escape(wrong) + "\\b").takeIf { it.containsMatchIn(text) }?.replace(text, right)
+        }
+        val out = swapped ?: if (Ai.hasKey(ctx)) runCatching { Ai.correctMisheard(ctx, text, what) }.getOrNull()
+            ?.takeIf { it.isNotBlank() && Math.abs(it.split(" ").size - text.split(" ").size) <= 3 } else null
+        if (out == null) { toast("Say it as \"correction, author not offer\" (or add an AI key)"); fresh?.let { deliver(it) }; return }
+        swapIn(out, fresh != null)
+        if (fresh == null) toast("Corrected ✓")
     }
 
     /** "reply": select the message(s) you got, then say it. Three replies to click. */

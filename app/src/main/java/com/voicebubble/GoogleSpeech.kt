@@ -21,6 +21,8 @@ import android.speech.SpeechRecognizer
 class GoogleSpeech(
     private val ctx: Context,
     private val lang: String?,
+    /** Words to hear well (your command word, names): Android 13+. */
+    private val bias: List<String> = emptyList(),
     private val onText: (String) -> Unit,
     private val onLevel: (Float) -> Unit,
 ) {
@@ -62,7 +64,10 @@ class GoogleSpeech(
         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L)
         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L)
         // Capitals and punctuation, like Gboard (Android 13 and newer).
-        if (Build.VERSION.SDK_INT >= 33) putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+        if (Build.VERSION.SDK_INT >= 33) {
+            putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+            if (bias.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(bias))
+        }
     }
 
     private fun listen() {

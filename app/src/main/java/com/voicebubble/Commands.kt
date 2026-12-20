@@ -39,6 +39,8 @@ object Commands {
         /** How long AI text should be from now on: "short", "medium", "long", or "" for as you said it. */
         data class Length(val length: String) : Cmd()
         object Undo : Cmd()
+        /** "correction, author, like the author of a book": fix a misheard word in the last text. */
+        data class Correct(val what: String) : Cmd()
         data class Unknown(val said: String) : Cmd()
     }
 
@@ -77,10 +79,34 @@ object Commands {
      */
     private fun phraseAt(t: List<Tok>, i: Int, phrase: List<String>): Boolean {
         if (i + phrase.size > t.size) return false
+        // Heard in another alphabet (talking Hebrew, the English command word comes out as "אאוט אוף קונטקסט"):
+        // compare how it sounds, letters turned into Latin ones.
+        val window = (i until i + phrase.size).map { t[it].word }
+        if (window.any { w -> w.any { it.isLetter() && it.code > 0x24F } }) {
+            val heard = skeleton(window.joinToString(" "))
+            val want = skeleton(phrase.joinToString(" "))
+            return heard.isNotEmpty() && Words.lev(heard, want) <= maxOf(1, want.length / 5)
+        }
         return phrase.indices.all { j ->
             val heard = t[i + j].word
             alike(heard, phrase[j]) || (j == 0 && phrase.size > 1 && phrase[0].length <= 3 && heard.length <= 3)
         }
+    }
+
+    private val hebrew = mapOf('א' to "", 'ב' to "b", 'ג' to "g", 'ד' to "d", 'ה' to "", 'ו' to "o", 'ז' to "z", 'ח' to "h",
+        'ט' to "t", 'י' to "", 'כ' to "k", 'ך' to "k", 'ל' to "l", 'מ' to "m", 'ם' to "m", 'נ' to "n", 'ן' to "n", 'ס' to "s",
+        'ע' to "", 'פ' to "p", 'ף' to "f", 'צ' to "ts", 'ץ' to "ts", 'ק' to "k", 'ר' to "r", 'ש' to "sh", 'ת' to "t")
+    private val cyrillic = mapOf('а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ё' to "e", 'ж' to "zh",
+        'з' to "z", 'и' to "i", 'й' to "i", 'к' to "k", 'л' to "l", 'м' to "m", 'н' to "n", 'о' to "o", 'п' to "p", 'р' to "r",
+        'с' to "s", 'т' to "t", 'у' to "u", 'ф' to "f", 'х' to "h", 'ц' to "ts", 'ч' to "ch", 'ш' to "sh", 'щ' to "sh", 'ы' to "i",
+        'э' to "e", 'ю' to "u", 'я' to "a")
+
+    /** The consonants of a phrase, in Latin letters ("out of context" and "אאוט אוף קונטקסט" both → "tfkntkst"). */
+    fun skeleton(s: String): String {
+        val latin = s.lowercase().map { ch -> hebrew[ch] ?: cyrillic[ch] ?: ch.toString() }.joinToString("")
+        return latin.replace("ph", "f").replace("ck", "k").replace("sh", "s").replace("ch", "k").replace("ts", "s")
+            .replace('c', 'k').replace('q', 'k').replace("x", "ks").replace('w', 'v')
+            .filter { it.isLetter() && it !in "aeiouyh" }
     }
 
     private fun phraseWords(word: String) = norm(word).ifEmpty { DEFAULT_WORD }.split(' ').filter { it.isNotEmpty() }
@@ -186,6 +212,13 @@ object Commands {
         if (n.startsWith("stop translating") || n == "translation off" || n == "no translation") return Cmd.Translate(null)
         Regex("^translate (?:it |this |everything )?(?:to|into) ([\\p{L} ]+)$").find(n)?.let { return Cmd.Translate(it.groupValues[1].trim()) }
         if (n == "undo" || n == "undo that" || isScratch(n)) return Cmd.Undo
+        // "correction, author, like the author of a book" / "correct offer to author" / "I meant author".
+        Regex("^(?:correction|correct(?:ion)? (?:it|that|this)|fix (?:the )?(?:word|mistake)|wrong word|i meant|i said|it'?s|it should be|should be)\\b").find(n)?.let {
+            val what = rest.replace(Regex("^(?i)(?:correction|correct(?:ion)? (?:it|that|this)|fix (?:the )?(?:word|mistake)|wrong word|i meant|i said|it'?s|it should be|should be)[\\s,.:;!-]*"), "")
+                .trim().trimEnd('.')
+            if (what.isNotEmpty()) return Cmd.Correct(what)
+        }
+        Regex("^correct (.+)$").find(n)?.let { return Cmd.Correct(rest.replace(Regex("^(?i)correct[\\s,.:;!-]*"), "").trim().trimEnd('.')) }
         if (n.startsWith("rewrite") || n.startsWith("make this") || n.startsWith("make it")) {
             // Keep the original wording (with its punctuation) of the instruction.
             val instr = rest.replace(Regex("^(?i)rewrite[\\s,.:;!-]*(?:it|this)?[\\s,.:;!-]*"), "").trim().trimEnd('.')
