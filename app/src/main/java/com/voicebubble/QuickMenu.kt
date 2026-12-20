@@ -159,30 +159,35 @@ class QuickMenu(
     private fun speech() {
         val whisper = Models.shown().filter { Models.isDownloaded(c, it) }
         val live = Live.models.filter { Live.isDownloaded(c, it) }
-        if (live.isNotEmpty()) {
-            title("Engine")
-            choices(listOf("whisper" to "Whisper", "live" to "Live (types as you talk)"), prefs.engine) {
-                prefs.engine = it; changed(if (it == "live") "Live engine" else "Whisper")
+        title("Engine")
+        val engines = listOfNotNull(
+            "mega" to "Mega (best one by itself)",
+            ("deepgram" to "Deepgram").takeIf { Deepgram.hasKey(c) },
+            ("cloud" to "Groq").takeIf { Cloud.hasKey(c) },
+            ("google" to "Google (like Gboard)").takeIf { GoogleSpeech.available(c) },
+            ("parakeet" to "Parakeet (offline)").takeIf { Parakeet.ready(c) },
+            ("whisper" to "Whisper (on the phone)").takeIf { whisper.isNotEmpty() },
+            ("live" to "Live (types as you talk)").takeIf { live.isNotEmpty() },
+        )
+        choices(engines, prefs.engine) { prefs.engine = it; changed(engines.firstOrNull { e -> e.first == it }?.second) }
+        title("Language you speak")
+        choices(Langs.all.take(10), prefs.lang) { prefs.lang = it; changed(Langs.all.firstOrNull { l -> l.first == it }?.second) }
+        if (prefs.engine == "whisper" && whisper.isNotEmpty()) {
+            title("Whisper model")
+            choices(whisper.map { it.id to it.title.substringBefore(" (") }, prefs.modelId) {
+                prefs.modelId = it; changed("Model: ${Models.byId(it).title.substringBefore(" (")}")
             }
         }
-        title("Whisper model")
-        if (whisper.isEmpty()) body.addView(TextView(c).apply { text = "None downloaded yet (open the app → Speech model)"; setTextColor(muted); setPadding(dp(6), 0, 0, 0) })
-        else choices(whisper.map { it.id to it.title.substringBefore(" (") }, prefs.modelId) {
-            prefs.modelId = it; changed("Model: ${Models.byId(it).title.substringBefore(" (")}")
-        }
-        if (live.isNotEmpty()) {
+        if (prefs.engine == "live" && live.isNotEmpty()) {
             title("Live model")
-            choices(live.map { it.id to it.title }, prefs.liveModelId) { prefs.liveModelId = it; prefs.engine = "live"; changed("Live: ${Live.byId(it).title}") }
-        }
-        if (!Models.byId(prefs.modelId).englishOnly) {
-            title("Language you speak")
-            choices(Langs.all.take(9), prefs.lang) { prefs.lang = it; changed(null) }
+            choices(live.map { it.id to it.title }, prefs.liveModelId) { prefs.liveModelId = it; changed("Live: ${Live.byId(it).title}") }
         }
         title("Options")
-        if (live.isNotEmpty()) {
+        if (prefs.engine == "live") {
             toggle("Whisper checks the final text", prefs.liveFinalWhisper) { prefs.liveFinalWhisper = it }
             toggle("Type while I talk (Live)", prefs.typeWhileTalking) { prefs.typeWhileTalking = it }
         }
+        if (prefs.engine == "mega") toggle("Double-check (Mega Best)", with(Mega) { c.megaBest }) { on -> with(Mega) { c.megaBest = on } }
         feature(Feature.EXTRA, "Extra accuracy (slower)")
     }
 

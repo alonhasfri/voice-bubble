@@ -69,3 +69,12 @@ class CommandsClearerTest {
         org.junit.Assert.assertEquals(long, parts.joinToString(" "))
     }
 }
+
+class KeyboardLangTest {
+    @org.junit.Test fun codes() {
+        org.junit.Assert.assertEquals("he", KeyboardLang.code("iw_IL"))
+        org.junit.Assert.assertEquals("he", KeyboardLang.code("he-IL"))
+        org.junit.Assert.assertEquals("en", KeyboardLang.code("en-US"))
+        org.junit.Assert.assertNull(KeyboardLang.code(""))
+    }
+}

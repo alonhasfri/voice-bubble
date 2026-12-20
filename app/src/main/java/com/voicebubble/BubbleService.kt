@@ -656,7 +656,9 @@ class BubbleService : Service() {
         val net = online()
         val call = inCall()
         val mega = prefs.engine == "mega"
-        val engine = if (mega) Mega.pick(this, Styles.langFor(this, AppDetector.current(this)) ?: prefs.lang, net, call,
+        // "Same as my keyboard": the keyboard's language right now.
+        val myLang = KeyboardLang.resolve(this, prefs.lang)
+        val engine = if (mega) Mega.pick(this, Styles.langFor(this, AppDetector.current(this))?.let { KeyboardLang.resolve(this, it) } ?: myLang, net, call,
             Models.isDownloaded(this, chosen)) else prefs.engine
         if (!Setup.modelReady(this) && !(engine == "cloud" && Cloud.hasKey(this)) &&
             !(engine == "deepgram" && Deepgram.hasKey(this)) && !Parakeet.ready(this)) {
@@ -666,9 +668,9 @@ class BubbleService : Service() {
         hideReplies()
         // The app you're typing in decides the style and (if you set one) the language.
         val app = AppDetector.current(this)
-        val appLang = Styles.langFor(this, app)
-        var lang = appLang ?: if (chosen.englishOnly) "en" else prefs.lang
-        if (lang != "en" && chosen.englishOnly) {
+        val appLang = Styles.langFor(this, app)?.let { KeyboardLang.resolve(this, it) }
+        var lang = appLang ?: if (chosen.englishOnly && myLang == "auto") "en" else myLang
+        if (lang != "en" && lang != "auto" && chosen.englishOnly && engine in listOf("whisper", "live")) {
             // English-only model, but this app is set to another language: use an all-languages model if you have one.
             val alt = Models.all.firstOrNull { !it.englishOnly && Models.isDownloaded(this, it) }
             if (alt != null) chosen = alt
@@ -685,7 +687,7 @@ class BubbleService : Service() {
             toEnglish, aiTarget, prefs.commandWord)
         // No internet, or on a call: the online engines can't be used, so the offline backup (Parakeet) takes over.
         val wantOnline = engine == "google" || engine == "cloud" || engine == "deepgram"
-        val spokenLang = appLang ?: prefs.lang
+        val spokenLang = appLang ?: myLang
         val backupNeeded = wantOnline && (!net || (call && engine == "google"))
         if (engine == "parakeet" || backupNeeded) {
             if (Parakeet.ready(this) && Parakeet.supports(spokenLang)) {
@@ -701,15 +703,15 @@ class BubbleService : Service() {
         // Google engine: Android's own recognizer listens (not our recorder).
         if (!backupNeeded && engine == "google" && GoogleSpeech.available(this)) {
             if (toEnglish && !Ai.hasKey(this)) toast("Translating into English with Google speech needs an AI key: typing as said")
-            val gs = Session(s.token, app, s.cat, s.style, s.modelPath, appLang ?: prefs.lang, false, s.prompt, false,
+            val gs = Session(s.token, app, s.cat, s.style, s.modelPath, spokenLang, false, s.prompt, false,
                 target?.takeIf { Ai.hasKey(this) }, s.word)
-            startGoogle(gs, appLang ?: prefs.lang)
+            startGoogle(gs, spokenLang)
             return
         }
         // Cloud engine: Whisper on Groq turns the parts into text (more accurate than the phone).
         if (!backupNeeded && engine == "cloud" && Cloud.hasKey(this)) {
             s.cloud = true
-            s.cloudLang = appLang ?: prefs.lang
+            s.cloudLang = spokenLang
             s.cloudToEnglish = target.equals("English", true)
         }
         // Deepgram: stream the audio, the words come back while you talk.

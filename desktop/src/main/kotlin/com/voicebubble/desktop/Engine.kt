@@ -75,7 +75,7 @@ object Engine {
             while (state == State.LISTENING && token == liveToken) {
                 val a = mic.snapshot(25)
                 if (hasSpeech(a)) {
-                    val t = runCatching { Whisper.transcribe(modelPath, Audio.trimSilence(a), prefs.lang.takeIf { it != "auto" } ?: "en", "", false, false) }
+                    val t = runCatching { Whisper.transcribe(modelPath, Audio.trimSilence(a), spokenLang().takeIf { it != "auto" } ?: "en", "", false, false) }
                         .getOrNull()?.let { clean(it) }
                     if (state == State.LISTENING && token == liveToken && !t.isNullOrBlank()) Bubble.showLive((if (mic.seconds > 25) "… " else "") + t)
                 }
@@ -111,12 +111,16 @@ object Engine {
     private class Session(val app: String?, val style: Styles.Style, val cat: Styles.Category, val limit: Int?,
                           val lang: String, val modelPath: String, val toEnglish: Boolean, val aiTarget: String?, val prompt: String)
 
+    /** The language setting turned into a real language ("Same as my keyboard" asks Windows). */
+    fun spokenLang(setting: String = prefs.lang): String = if (setting == "keyboard") Win.keyboardLang() ?: "auto" else setting
+
     private fun session(): Session {
         var chosen = Models.byId(prefs.modelId)
         val app = AppDetector.current(ctx)
-        val appLang = Styles.langFor(ctx, app)
-        var lang = appLang ?: if (chosen.englishOnly) "en" else prefs.lang
-        if (lang != "en" && chosen.englishOnly) {
+        val appLang = Styles.langFor(ctx, app)?.let { spokenLang(it) }
+        val mine = spokenLang()
+        var lang = appLang ?: if (chosen.englishOnly && mine == "auto") "en" else mine
+        if (lang != "en" && lang != "auto" && chosen.englishOnly) {
             val alt = Models.all.firstOrNull { !it.englishOnly && Models.isDownloaded(ctx, it) }
             if (alt != null) chosen = alt else { toast("Download an \"all languages\" model to dictate in that language"); lang = "en" }
         }
@@ -264,7 +268,7 @@ object Engine {
         for (p in pieces(audio)) {
             val trimmed = Audio.trimSilence(p)
             if (!hasSpeech(trimmed)) continue
-            Whisper.transcribe(Models.file(ctx, model).path, trimmed, if (model.englishOnly) "en" else prefs.lang, out.lastOrNull().orEmpty().takeLast(200), false, false)
+            Whisper.transcribe(Models.file(ctx, model).path, trimmed, if (model.englishOnly) "en" else spokenLang(), out.lastOrNull().orEmpty().takeLast(200), false, false)
                 ?.let { clean(it) }?.takeIf { it.isNotBlank() }?.let { out += it }
         }
         return Words.apply(ctx, out.joinToString(" ")).ifBlank { "No speech found in that recording." }

@@ -139,6 +139,7 @@ class MainActivity : Screen() {
             Tile(R.drawable.ui_user, "orange", "Talk like", prefs.persona ?: "Normal") { pickPersona() },
             Tile(R.drawable.ui_star, "gold", "Bubble skin", Skins.byId(this, prefs.skin).title) { startActivity(Intent(this, SkinsActivity::class.java)) },
             Tile(R.drawable.ui_globe, "purple", "Translate", prefs.translateTo ?: "Off") { pickTranslate() },
+            Tile(R.drawable.ui_type, "teal", "Language I speak", langName(prefs.lang)) { pickLanguage() },
             Tile(R.drawable.ui_wand, "blue", "AI length", Ai.lengthName(prefs.aiLength).substringBefore(" (")) { pickLength() },
             Tile(R.drawable.ui_download, "green", "Speech model", model) { startActivity(Intent(this, ModelActivity::class.java)) },
             Tile(R.drawable.ui_zap, "red", "Quick phrases", "${prefs.quickPhrases.size} phrases") { editQuickPhrases() },
@@ -167,6 +168,17 @@ class MainActivity : Screen() {
             col.addView(row, Ui.lp(this, if (r == 0) 0 else 12))
         }
         return col
+    }
+
+    private fun langName(code: String) = Langs.all.firstOrNull { it.first == code }?.second ?: code
+
+    private fun pickLanguage() {
+        val prefs = Prefs(this)
+        val names = Langs.all.map { it.second }.toTypedArray()
+        val cur = Langs.all.indexOfFirst { it.first == prefs.lang }.coerceAtLeast(0)
+        Ui.dialog(this).setTitle("Language you speak").setSingleChoiceItems(names, cur) { d, i ->
+            prefs.lang = Langs.all[i].first; d.dismiss(); refreshBubble(); render()
+        }.setNegativeButton("Cancel", null).show()
     }
 
     private class Tile(val icon: Int, val tone: String, val title: String, val value: String, val open: () -> Unit)
@@ -294,14 +306,8 @@ class MainActivity : Screen() {
                 startActivity(Intent(this, ModelActivity::class.java))
             },
         )
-        if (!model.englishOnly) rows += Ui.row(this, R.drawable.ui_globe, "teal", "Language",
-            value = Langs.all.firstOrNull { it.first == prefs.lang }?.second) {
-            val names = Langs.all.map { it.second }.toTypedArray()
-            val cur = Langs.all.indexOfFirst { it.first == prefs.lang }.coerceAtLeast(0)
-            Ui.dialog(this).setTitle("Language you speak").setSingleChoiceItems(names, cur) { d, i ->
-                prefs.lang = Langs.all[i].first; d.dismiss(); render()
-            }.setNegativeButton("Cancel", null).show()
-        }
+        rows += Ui.row(this, R.drawable.ui_globe, "teal", "Language I speak", value = langName(prefs.lang),
+            sub = "\"Same as my keyboard\": English keyboard → English, Hebrew keyboard → Hebrew") { pickLanguage() }
         rows += Ui.switchRow(this, R.drawable.ui_layout, "blue", "Only while typing",
             "Show the bubble only when a keyboard is open", prefs.onlyWithKeyboard) { on ->
             prefs.onlyWithKeyboard = on; refreshBubble(); updateStatusLine()

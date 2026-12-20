@@ -31,6 +31,8 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   Cyrillic → Latin consonants), and boosted in Google (EXTRA_BIASING_STRINGS) and Deepgram (keyterm, English).
   "<word>, correction, author (like the author of a book)" fixes a misheard word in the last text (`Cmd.Correct`,
   "X not Y" without AI, `Ai.correctMisheard` with AI).
+- Language default is "keyboard" ("Same as my keyboard", `KeyboardLang.kt`: the current keyboard subtype's language;
+  on Windows the input language of the target window). Resolved at the start of each dictation for every engine.
 - Quick Settings tile starts the bubble directly (no app screen); only if Android refuses does it fall back to the
   see-through StartBubbleActivity.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's

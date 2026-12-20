@@ -51,7 +51,7 @@ object Models {
 object Langs {
     // Whisper language codes. "auto" detects the language each time.
     val all = listOf(
-        "auto" to "Auto-detect", "en" to "English", "he" to "Hebrew", "de" to "German",
+        "keyboard" to "Same as my keyboard", "auto" to "Auto-detect", "en" to "English", "he" to "Hebrew", "de" to "German",
         "fr" to "French", "it" to "Italian", "es" to "Spanish", "pt" to "Portuguese",
         "ar" to "Arabic", "ru" to "Russian", "nl" to "Dutch", "tr" to "Turkish",
     )
@@ -72,7 +72,7 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("extraAcc", false)
         set(v) = p.edit().putBoolean("extraAcc", v).apply()
     var lang: String
-        get() = p.getString("lang", "auto")!!
+        get() = p.getString("lang", "keyboard")!!
         set(v) = p.edit().putString("lang", v).apply()
     /** Show the bubble only while a keyboard is open (it always stays while recording). */
     var onlyWithKeyboard: Boolean

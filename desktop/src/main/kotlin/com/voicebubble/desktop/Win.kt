@@ -64,6 +64,22 @@ object Win {
         }.getOrNull()
     }
 
+    /** The keyboard language of the window you're typing in ("en", "he"…), for "Same as my keyboard". */
+    fun keyboardLang(): String? {
+        if (!App.isWindows) return null
+        val t = target ?: return null
+        return runCatching {
+            val thread = User32.INSTANCE.GetWindowThreadProcessId(t, null)
+            val hkl = User32.INSTANCE.GetKeyboardLayout(thread)
+            val langId = (com.sun.jna.Pointer.nativeValue(hkl.pointer) and 0xFFFF).toInt()
+            when (langId and 0x3FF) {
+                0x09 -> "en"; 0x0D -> "he"; 0x07 -> "de"; 0x0C -> "fr"; 0x0A -> "es"; 0x10 -> "it"; 0x16 -> "pt"
+                0x01 -> "ar"; 0x19 -> "ru"; 0x13 -> "nl"; 0x1F -> "tr"; 0x15 -> "pl"; 0x22 -> "uk"
+                else -> null
+            }
+        }.getOrNull()
+    }
+
     fun targetTitle(): String? {
         if (!App.isWindows) return null
         val t = target ?: return null
