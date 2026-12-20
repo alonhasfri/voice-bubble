@@ -604,9 +604,24 @@ class BubbleService : Service() {
         var google: GoogleSpeech? = null
         /** The Cloud engine (Whisper on Groq) turns the parts into text, in this language. */
         var cloud = false
+        /** Parakeet (offline) turns the parts into text. */
+        var parakeet = false
         var cloudLang = "auto"
         var cloudToEnglish = false
     }
+
+    /** Internet that actually works right now. */
+    private fun online(): Boolean = runCatching {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }.getOrDefault(true)
+
+    /** On a phone (or app) call: Google's recognizer can't use the microphone then, our own recorder can. */
+    private fun inCall(): Boolean = runCatching {
+        getSystemService(android.media.AudioManager::class.java).mode.let {
+            it == android.media.AudioManager.MODE_IN_CALL || it == android.media.AudioManager.MODE_IN_COMMUNICATION
+        }
+    }.getOrDefault(false)
 
     /** Listening right now (our own recorder, or Google's). */
     private var googleOn = false
@@ -627,7 +642,7 @@ class BubbleService : Service() {
 
     private fun startRecording() {
         var chosen = Models.byId(prefs.modelId)
-        if (!Setup.modelReady(this) && !(prefs.engine == "cloud" && Cloud.hasKey(this))) {
+        if (!Setup.modelReady(this) && !(prefs.engine == "cloud" && Cloud.hasKey(this)) && !Parakeet.ready(this)) {
             toast("Open Voice Bubble and download the speech model first")
             return
         }
@@ -651,8 +666,25 @@ class BubbleService : Service() {
             // Your command word first, so Whisper writes it right; then your words and style.
             listOf(prefs.commandWord + ".", Words.prompt(this), Adapt.prompt(this)).filter { it.isNotBlank() }.joinToString(" "),
             toEnglish, aiTarget, prefs.commandWord)
+        // No internet, or on a call: the online engines can't be used, so the offline backup (Parakeet) takes over.
+        val net = online()
+        val call = inCall()
+        val wantOnline = prefs.engine == "google" || prefs.engine == "cloud"
+        val spokenLang = appLang ?: prefs.lang
+        val backupNeeded = wantOnline && (!net || (call && prefs.engine == "google"))
+        if (prefs.engine == "parakeet" || backupNeeded) {
+            if (Parakeet.ready(this) && Parakeet.supports(spokenLang)) {
+                s.parakeet = true
+                s.cloudLang = spokenLang
+                if (backupNeeded) toast(if (!net) "No internet: using Parakeet (offline)" else "On a call: using Parakeet")
+            } else if (backupNeeded && !java.io.File(s.modelPath).exists()) {
+                toast(if (!net) "No internet, and no offline model yet: download Parakeet in Speech model" else
+                    "On a call, Google speech can't listen: download Parakeet in Speech model for calls")
+                return
+            } else if (backupNeeded) toast(if (!net) "No internet: using the phone's Whisper model" else "On a call: using the phone's Whisper model")
+        }
         // Google engine: Android's own recognizer listens (not our recorder).
-        if (prefs.engine == "google" && GoogleSpeech.available(this)) {
+        if (!backupNeeded && prefs.engine == "google" && GoogleSpeech.available(this)) {
             if (toEnglish && !Ai.hasKey(this)) toast("Translating into English with Google speech needs an AI key: typing as said")
             val gs = Session(s.token, app, s.cat, s.style, s.modelPath, appLang ?: prefs.lang, false, s.prompt, false,
                 target?.takeIf { Ai.hasKey(this) }, s.word)
@@ -660,7 +692,7 @@ class BubbleService : Service() {
             return
         }
         // Cloud engine: Whisper on Groq turns the parts into text (more accurate than the phone).
-        if (prefs.engine == "cloud" && Cloud.hasKey(this)) {
+        if (!backupNeeded && prefs.engine == "cloud" && Cloud.hasKey(this)) {
             s.cloud = true
             s.cloudLang = appLang ?: prefs.lang
             s.cloudToEnglish = target.equals("English", true)
@@ -804,13 +836,17 @@ class BubbleService : Service() {
             // The part before helps Whisper carry on the sentence correctly.
             val prev = synchronized(s) { s.parts.take(idx).filterNotNull().lastOrNull().orEmpty() }.takeLast(200)
             val prompt = (s.prompt + " " + prev).trim()
+            val whisperLocal = { runCatching { Whisper.transcribe(s.modelPath, trimmed, s.lang, prompt, s.extra, s.toEnglish) }.getOrNull() }
             val txt = if (!hasSpeech(trimmed)) "" else if (s.cloud) {
                 try { Cloud.transcribe(this, trimmed, s.cloudLang, prompt, s.cloudToEnglish) } catch (e: Cloud.Failure) {
-                    // Can't reach Groq: the phone's own model, if there is one.
+                    // Can't reach Groq: Parakeet (offline), else the phone's Whisper model.
+                    val p = Parakeet.ready(this) && Parakeet.supports(s.cloudLang)
                     val local = java.io.File(s.modelPath).exists()
-                    main.post { toast("Cloud: ${e.message}" + if (local) ". Used the phone model" else "") }
-                    if (local) runCatching { Whisper.transcribe(s.modelPath, trimmed, s.lang, prompt, s.extra, s.toEnglish) }.getOrNull() else null
+                    main.post { toast("Cloud: ${e.message}" + if (p) ". Used Parakeet" else if (local) ". Used the phone model" else "") }
+                    (if (p) Parakeet.transcribe(this, trimmed) else null) ?: if (local) whisperLocal() else null
                 }
+            } else if (s.parakeet) {
+                Parakeet.transcribe(this, trimmed) ?: if (java.io.File(s.modelPath).exists()) whisperLocal() else null
             } else runCatching {
                 Whisper.transcribe(s.modelPath, trimmed, s.lang, prompt, s.extra, s.toEnglish)
             }.getOrNull()

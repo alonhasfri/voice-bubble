@@ -46,6 +46,46 @@ class ModelActivity : Screen() {
         if (Cloud.hasKey(this)) page.addView(Ui.group(this, listOf(Ui.row(this, R.drawable.ui_key, "purple", "Groq key", value = "Saved ✓") {
             askGroqKey { render() }
         })), Ui.lp(this, 12))
+        // Parakeet: the offline backup (and the engine for phone calls).
+        page.addView(Ui.sectionTitle(this, "No internet or on a call"))
+        run {
+            val pm = Parakeet.model
+            val have = Parakeet.ready(this)
+            val chosen = prefs.engine == "parakeet"
+            val card = Ui.paddedCard(this)
+            (card.background as GradientDrawable).setStroke(dp(if (chosen) 2 else 1), if (chosen) p.accent else p.border)
+            val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            head.addView(Ui.tile(this, R.drawable.ui_shield, "green"))
+            head.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPaddingRelative(dp(12), 0, dp(8), 0)
+                addView(Ui.text(this@ModelActivity, pm.title, 16f, p.ink))
+                addView(Ui.note(this@ModelActivity, pm.detail + ". Used by itself when there's no internet, or on a phone call " +
+                    "(Google speech can't listen during calls). Tap to use it all the time.").apply { setPaddingRelative(0, dp(3), 0, 0) })
+            }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            head.addView(RadioButton(this).apply { isChecked = chosen; isClickable = false })
+            card.addView(head)
+            card.addView(Ui.text(this, if (have) "✓ Downloaded · ready as your backup" else "Not downloaded · ${pm.bytes / 1_000_000} MB (download on Wi-Fi)", 13f,
+                if (have) p.good else p.muted).apply { setPaddingRelative(dp(46), dp(6), 0, 0) })
+            if (!have) {
+                if (downloadingId == "live:${pm.id}") {
+                    val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    progressBarHolder = holder
+                    holder.addView(Ui.bar(this, progress, p.accent, p.track))
+                    card.addView(holder, Ui.lp(this, 12))
+                    progressText = Ui.note(this, "Downloading… ${(progress * 100).toInt()}%")
+                    card.addView(progressText, Ui.lp(this, 6))
+                    card.addView(Ui.secondary(this, "Cancel", R.drawable.ui_x) { Downloader.cancelled = true }, Ui.lp(this, 12))
+                } else {
+                    if (downloadingId == null) lastError?.let { card.addView(Ui.text(this, it, 13f, p.danger, bold = false), Ui.lp(this, 8)) }
+                    card.addView(Ui.primary(this, "Download (${pm.bytes / 1_000_000} MB)", R.drawable.ui_download) { downloadLive(pm) }, Ui.lp(this, 12))
+                }
+            }
+            if (have && !chosen) { card.isClickable = true; Ui.ripple(this, card)
+                card.setOnClickListener { prefs.engine = "parakeet"; refreshBubble(); render() } }
+            page.addView(card, Ui.lp(this, 4))
+        }
+
         page.addView(Ui.note(this, "Below: models that run on the phone with no internet (slower, less accurate).")
             .apply { setPaddingRelative(dp(6), dp(14), dp(6), 0) })
 
@@ -181,7 +221,7 @@ class ModelActivity : Screen() {
         // Free up space from a model you no longer use.
         val unused = Models.all.filter { it.id != prefs.modelId && Models.isDownloaded(this, it) }
         val unusedLive = Live.models.filter { !(prefs.engine == "live" && it.id == prefs.liveModelId) && Live.isDownloaded(this, it) }
-        if (unused.isNotEmpty() || unusedLive.isNotEmpty()) {
+        if (unused.isNotEmpty() || unusedLive.isNotEmpty() || (prefs.engine != "parakeet" && Parakeet.ready(this))) {
             page.addView(Ui.sectionTitle(this, "Storage"))
             page.addView(Ui.group(this, unused.map { m ->
                 Ui.row(this, R.drawable.ui_trash, "red", "Delete ${m.title.substringBefore(" (")}", value = "${m.bytes / 1_000_000} MB",
@@ -190,7 +230,10 @@ class ModelActivity : Screen() {
                     Whisper.release()
                     render()
                 }
-            } + unusedLive.map { lm ->
+            } + (if (prefs.engine != "parakeet" && Parakeet.ready(this)) listOf(Ui.row(this, R.drawable.ui_trash, "red",
+                "Delete Parakeet (offline backup)", value = "${Parakeet.model.bytes / 1_000_000} MB", chevron = false, danger = true) {
+                Parakeet.release(); Live.dir(this, Parakeet.model).deleteRecursively(); render()
+            }) else emptyList()) + unusedLive.map { lm ->
                 Ui.row(this, R.drawable.ui_trash, "red", "Delete ${lm.title.substringBefore(" (")}", value = "${lm.bytes / 1_000_000} MB",
                     chevron = false, danger = true) {
                     Live.release()

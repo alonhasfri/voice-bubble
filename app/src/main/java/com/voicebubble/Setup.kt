@@ -23,7 +23,8 @@ object Setup {
         return Models.isDownloaded(c, Models.byId(p.modelId)) ||
             (p.engine == "live" && Live.isDownloaded(c, Live.byId(p.liveModelId))) ||
             (p.engine == "google" && GoogleSpeech.available(c)) ||
-            (p.engine == "cloud" && Cloud.hasKey(c))
+            (p.engine == "cloud" && Cloud.hasKey(c)) ||
+            (p.engine == "parakeet" && Parakeet.ready(c))
     }
 
     fun askMic(a: Activity) {

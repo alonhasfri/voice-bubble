@@ -15,6 +15,10 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   SpeechRecognizer (Google's speech service, like Gboard; `GoogleSpeech.kt`, restarts itself after pauses, formatting on
   Android 13+) and "cloud" = Whisper large-v3 turbo on Groq with the user's free `gsk_` key (`Cloud.kt`, falls back to the
   phone model). Both feed the same `afterSpeech()` steps in BubbleService.
+- Offline backup "parakeet" (`Parakeet.kt`, NVIDIA Parakeet TDT 0.6B v3 int8 via sherpa-onnx OfflineRecognizer,
+  672 MB from csukuangfj on Hugging Face): used automatically when there's no internet, or on a phone call with the
+  Google engine (Android's recognizer can't use the mic during calls; our own recorder can, and the owner relies on
+  dictating during calls). Can also be picked as the main engine.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's
   own key: OpenRouter `sk-or-` (usual, free), Claude `sk-ant`, or Gemini.
 - Two APKs:
