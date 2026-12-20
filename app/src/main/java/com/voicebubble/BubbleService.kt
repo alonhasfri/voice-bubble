@@ -355,7 +355,7 @@ class BubbleService : Service() {
 
         capsChip?.let { c ->
             val p = capsLp ?: return@let
-            val show = recorder.isRecording && visible
+            val show = listening && visible
             c.visibility = if (show) View.VISIBLE else View.GONE
             if (show) {
                 p.x = if (onRight) lp.x - p.width - gap else lp.x + size + gap
@@ -365,7 +365,7 @@ class BubbleService : Service() {
         }
         normalChip?.let { c ->
             val p = normalLp ?: return@let
-            val show = visible && (recorder.isRecording || working) && (prefs.persona != null || prefs.translateTo != null)
+            val show = visible && (listening || working) && (prefs.persona != null || prefs.translateTo != null)
             c.visibility = if (show) View.VISIBLE else View.GONE
             if (show) {
                 val w = if (c.width > 0) c.width else dpx(90)
@@ -413,7 +413,7 @@ class BubbleService : Service() {
     /** Re-creates the bubble when "Type into apps" is switched on or off, so it moves over or under the keyboard. */
     fun reattach() {
         main.post {
-            if (!running || recorder.isRecording || working) return@post
+            if (!running || listening || working) return@post
             val old = view ?: return@post
             val wantOnTop = InsertService.instance != null
             if (wantOnTop == onTopOfKeyboard) return@post
@@ -434,7 +434,7 @@ class BubbleService : Service() {
         val hold = Runnable {
             held = true
             when {
-                recorder.isRecording -> cancelRecording()
+                listening -> cancelRecording()
                 working -> cancelWork()
                 else -> {
                     // Held for a second: it buzzes, can be moved, and shows the X to turn it off.
@@ -479,10 +479,10 @@ class BubbleService : Service() {
                         // The X stays a moment so you can tap it.
                         main.postDelayed(hideClose, 3000)
                     } else if (!held && !slid && !pinched) onTap()
-                    else if (slid && !held && !pinched && !recorder.isRecording && !working &&
+                    else if (slid && !held && !pinched && !listening && !working &&
                         e.rawY - downY < -dpx(36) && abs(e.rawY - downY) > abs(e.rawX - downX)) {
                         showQuickPhrases()   // swiped up
-                    } else if (slid && !held && !pinched && !recorder.isRecording && !working &&
+                    } else if (slid && !held && !pinched && !listening && !working &&
                         e.rawY - downY > dpx(36) && abs(e.rawY - downY) > abs(e.rawX - downX)) {
                         showQuickMenu()   // swiped down
                     }
@@ -526,6 +526,12 @@ class BubbleService : Service() {
     private val ticker = object : Runnable {
         override fun run() {
             val v = view ?: return
+            if (googleOn) {
+                v.level = googleLevel
+                v.seconds = ((System.currentTimeMillis() - googleStart) / 1000).toInt()
+                main.postDelayed(this, 50)
+                return
+            }
             if (!recorder.isRecording) return
             v.level = recorder.level
             v.seconds = recorder.seconds
@@ -537,13 +543,14 @@ class BubbleService : Service() {
         when {
             // While it's working, a tap does nothing (no accidental cancels); hold the bubble to cancel.
             working -> toast("Still working… hold the bubble to cancel")
-            recorder.isRecording -> finishRecording()
+            listening -> finishRecording()
             else -> startRecording()
         }
     }
 
     private fun cancelRecording() {
         if (session?.typed == true) InsertService.instance?.undo()
+        session?.google?.cancel(); googleOn = false
         main.removeCallbacks(chunker)
         endSession()
         Whisper.abort()
@@ -593,7 +600,19 @@ class BubbleService : Service() {
         /** Your words before the AI step, ready to type if you tap "✕ Normal" while the AI works. */
         @Volatile var plain: String? = null
         var preWords = 0                    // words in the last text sent off (only send again once it grew)
+        /** The Google engine (Android's speech recognizer), when it's the one listening. */
+        var google: GoogleSpeech? = null
+        /** The Cloud engine (Whisper on Groq) turns the parts into text, in this language. */
+        var cloud = false
+        var cloudLang = "auto"
+        var cloudToEnglish = false
     }
+
+    /** Listening right now (our own recorder, or Google's). */
+    private var googleOn = false
+    private var googleLevel = 0f
+    private var googleStart = 0L
+    private val listening get() = recorder.isRecording || googleOn
 
     private var session: Session? = null
     @Volatile private var sessionToken = 0
@@ -608,7 +627,7 @@ class BubbleService : Service() {
 
     private fun startRecording() {
         var chosen = Models.byId(prefs.modelId)
-        if (!Setup.modelReady(this)) {
+        if (!Setup.modelReady(this) && !(prefs.engine == "cloud" && Cloud.hasKey(this))) {
             toast("Open Voice Bubble and download the speech model first")
             return
         }
@@ -632,6 +651,20 @@ class BubbleService : Service() {
             // Your command word first, so Whisper writes it right; then your words and style.
             listOf(prefs.commandWord + ".", Words.prompt(this), Adapt.prompt(this)).filter { it.isNotBlank() }.joinToString(" "),
             toEnglish, aiTarget, prefs.commandWord)
+        // Google engine: Android's own recognizer listens (not our recorder).
+        if (prefs.engine == "google" && GoogleSpeech.available(this)) {
+            if (toEnglish && !Ai.hasKey(this)) toast("Translating into English with Google speech needs an AI key: typing as said")
+            val gs = Session(s.token, app, s.cat, s.style, s.modelPath, appLang ?: prefs.lang, false, s.prompt, false,
+                target?.takeIf { Ai.hasKey(this) }, s.word)
+            startGoogle(gs, appLang ?: prefs.lang)
+            return
+        }
+        // Cloud engine: Whisper on Groq turns the parts into text (more accurate than the phone).
+        if (prefs.engine == "cloud" && Cloud.hasKey(this)) {
+            s.cloud = true
+            s.cloudLang = appLang ?: prefs.lang
+            s.cloudToEnglish = target.equals("English", true)
+        }
         // Live engine: English, no on-phone translation (Whisper does that), model downloaded and loaded.
         // Live engine: English (anything unless this app is set to another language), no on-phone translation.
         if (prefs.engine == "live" && (appLang == null || appLang == "en") && !toEnglish) {
@@ -667,6 +700,53 @@ class BubbleService : Service() {
         main.postDelayed(chunker, if (s.live != null) 150 else 1000)
     }
 
+    private fun startGoogle(s: Session, lang: String) {
+        s.limit = Limit.forApp(this, s.app)
+        s.whisperFinal = false
+        val g = GoogleSpeech(this, lang,
+            onText = { t -> if (s.token == sessionToken && googleOn) typeLive(s, t) },
+            onLevel = { googleLevel = it })
+        s.google = g
+        session = s
+        googleOn = true
+        googleStart = System.currentTimeMillis()
+        try { g.start() } catch (e: Exception) {
+            googleOn = false; session = null
+            toast("Google speech couldn't start: ${e.message}")
+            return
+        }
+        buzz(30)
+        Sounds.start(prefs.sound)
+        setState(BubbleView.State.RECORDING)
+        main.post(ticker)
+    }
+
+    /** You tapped stop with the Google engine: its last words, then the usual steps. */
+    private fun finishGoogle(s: Session) {
+        val g = s.google ?: return
+        buzz(30)
+        Sounds.stop(prefs.sound)
+        cancelled = false
+        working = true
+        googleOn = false
+        setState(BubbleView.State.WORKING)
+        val seconds = (System.currentTimeMillis() - googleStart) / 1000f
+        val caps = prefs.capsLock
+        g.stop { text, err ->
+            main.post {
+                s.google = null
+                if (s.token != sessionToken) return@post
+                val said = clean(text).takeIf { it.isNotEmpty() }
+                if (said == null) {
+                    endSession(); working = false; setState(BubbleView.State.IDLE)
+                    toast(err?.let { "Google speech: $it" } ?: "Didn't hear anything")
+                    return@post
+                }
+                worker.execute { if (s.token == sessionToken) afterSpeech(s, said, false, seconds, caps) }
+            }
+        }
+    }
+
     /**
      * While you talk: at each pause, the part said so far goes off to be turned into text, so when you
      * tap stop only the last bit is left. Very long stretches without a pause are cut at the quietest moment.
@@ -691,9 +771,10 @@ class BubbleService : Service() {
             }
             val total = recorder.sampleCount
             // Cut at pauses often, so when you stop only a little is left to turn into text.
-            if (total - s.cutAt > Recorder.RATE * 2) {
+            // Cloud: few, long parts (each is a request, and the free plan counts them).
+            if (total - s.cutAt > Recorder.RATE * (if (s.cloud) 20 else 2)) {
                 val seg = recorder.copy(s.cutAt, total)
-                var cut = Audio.findCut(seg, minSpeechSec = 1.4, minPauseSec = 0.25)
+                var cut = Audio.findCut(seg, minSpeechSec = if (s.cloud) 18.0 else 1.4, minPauseSec = if (s.cloud) 0.4 else 0.25)
                 if (cut < 0 && seg.size > Recorder.RATE * 26) cut = quietestCut(seg)
                 if (cut > 0) {
                     s.cutAt += cut
@@ -722,9 +803,17 @@ class BubbleService : Service() {
             val trimmed = Audio.trimSilence(audio)
             // The part before helps Whisper carry on the sentence correctly.
             val prev = synchronized(s) { s.parts.take(idx).filterNotNull().lastOrNull().orEmpty() }.takeLast(200)
-            val txt = if (hasSpeech(trimmed)) runCatching {
-                Whisper.transcribe(s.modelPath, trimmed, s.lang, (s.prompt + " " + prev).trim(), s.extra, s.toEnglish)
-            }.getOrNull() else ""
+            val prompt = (s.prompt + " " + prev).trim()
+            val txt = if (!hasSpeech(trimmed)) "" else if (s.cloud) {
+                try { Cloud.transcribe(this, trimmed, s.cloudLang, prompt, s.cloudToEnglish) } catch (e: Cloud.Failure) {
+                    // Can't reach Groq: the phone's own model, if there is one.
+                    val local = java.io.File(s.modelPath).exists()
+                    main.post { toast("Cloud: ${e.message}" + if (local) ". Used the phone model" else "") }
+                    if (local) runCatching { Whisper.transcribe(s.modelPath, trimmed, s.lang, prompt, s.extra, s.toEnglish) }.getOrNull() else null
+                }
+            } else runCatching {
+                Whisper.transcribe(s.modelPath, trimmed, s.lang, prompt, s.extra, s.toEnglish)
+            }.getOrNull()
             synchronized(s) {
                 if (txt == null) s.failed = true
                 s.parts[idx] = txt?.let { clean(it) } ?: ""
@@ -739,6 +828,7 @@ class BubbleService : Service() {
 
     private fun finishRecording() {
         val s = session
+        if (s?.google != null) { finishGoogle(s); return }
         main.removeCallbacks(chunker)
         val audio = recorder.stop()
         buzz(30)
@@ -778,75 +868,83 @@ class BubbleService : Service() {
                 said = liveText
                 failed = false
             }
-            if (said != null) Adapt.observe(this, said)
-            // Just "scratch that" on its own: take back the last dictation.
-            val split = said?.let { if (Commands.isScratch(it)) Commands.Split("", Commands.Cmd.Undo) else Commands.split(it, s.word) }
-            if (split != null) {
-                // Text said before the command gets the usual treatment first.
-                val before = split.before.takeIf { it.isNotEmpty() }?.let { process(it, s.style, s.cat) }
-                main.post {
-                    if (s.token != sessionToken) return@post
-                    endSession()
-                    working = false
-                    setState(BubbleView.State.IDLE)
-                    val cmd = split.cmd
-                    if (s.typed) InsertService.instance?.undo()   // the command words were typed while talking
-                    when {
-                        before == null -> runCommand(cmd)
-                        // "…text…, out of context, make this longer": rewrite what you just said, then type it.
-                        cmd is Commands.Cmd.Rewrite -> rewrite(cmd.instruction, before, s.limit)
-                        // "…text…, out of context, short": that length from now on, starting with this text.
-                        cmd is Commands.Cmd.Length && Ai.hasKey(this) && (cmd.length.isNotEmpty() || prefs.persona != null) -> {
-                            runCommand(cmd)
-                            val p = prefs.persona
-                            rewrite(if (p != null) "Make me sound like $p" else "Keep what I said, in my own voice", before, s.limit)
-                        }
-                        else -> { deliver(before, s.limit); Stats.record(this, before, seconds, s.app); runCommand(cmd) }
-                    }
-                }
-                return@execute
-            }
-            var text = said?.let { process(it, s.style, s.cat) }
-            var problem: String? = null
-            // "Talk like …" mode: every dictation rewritten in that voice.
-            val persona = if (s.plainOnly) null else prefs.persona
-            // AI fixes misheard words (not needed when the AI rewrites or translates it anyway).
-            if (text != null && prefs.aiFix && persona == null && s.aiTarget == null && Ai.hasKey(this) &&
-                text.split(" ").size >= 3) {
-                text = runCatching { Ai.fixMistakes(this, text!!, Words.prompt(this).trimEnd('.')) }.getOrDefault(text)
-            }
-            s.plain = text
-            if (text != null && Royal.wanted(persona) && !Characters.isMix(persona!!) && (prefs.instantRoyal || !Ai.hasKey(this))) {
-                text = Royal.apply(text, prefs.charIntensity)   // instant, no AI
-            } else if (text != null && Instant.has(persona) && !Characters.isMix(persona!!) && (prefs.instantChars || !Ai.hasKey(this))) {
-                text = Instant.apply(persona!!, text, prefs.charIntensity) ?: text   // instant character, no AI
-            } else if (text != null && persona != null && Ai.hasKey(this)) {
-                text = try { Ai.rewrite(this, text, Royal.instruction(persona, this), s.limit, who = persona) } catch (e: Ai.Failure) {
-                    // The AI went wrong: the instant version of the character if there is one, else your own words.
-                    val instant = if (!Characters.isMix(persona)) Instant.apply(persona, text!!, prefs.charIntensity) else null
-                    problem = if (instant != null) "AI character didn't work this time, used the instant one" else e.message
-                    instant ?: text
-                }
-            }
-            if (text != null && s.aiTarget != null && !s.plainOnly) {
-                text = try { finishTranslation(s, text, usePre = persona == null) } catch (e: Ai.Failure) { problem = e.message; text }
-            }
-            if (caps) text = text?.uppercase()
-            // Roblox: words its filter hides are swapped, and anything too long is shortened into one message.
-            if (text != null) text = finishForApp(s.app, text, s.limit)
+            afterSpeech(s, said, failed, seconds, caps)
+        }
+    }
+
+    /**
+     * After the words are in, the same for every engine: commands, your dictionary and style, AI fixes, character,
+     * translation, Roblox and the length limit, then typed in. Runs on the worker.
+     */
+    private fun afterSpeech(s: Session, said: String?, failed: Boolean, seconds: Float, caps: Boolean) {
+        if (said != null) Adapt.observe(this, said)
+        // Just "scratch that" on its own: take back the last dictation.
+        val split = said?.let { if (Commands.isScratch(it)) Commands.Split("", Commands.Cmd.Undo) else Commands.split(it, s.word) }
+        if (split != null) {
+            // Text said before the command gets the usual treatment first.
+            val before = split.before.takeIf { it.isNotEmpty() }?.let { process(it, s.style, s.cat) }
             main.post {
                 if (s.token != sessionToken) return@post
                 endSession()
                 working = false
                 setState(BubbleView.State.IDLE)
-                problem?.let { toast("AI step skipped: $it") }
+                val cmd = split.cmd
+                if (s.typed) InsertService.instance?.undo()   // the command words were typed while talking
                 when {
-                    failed -> toast("Couldn't turn that into text")
-                    text.isNullOrEmpty() -> toast("Didn't catch any words")
-                    else -> {
-                        deliverFinal(s, text!!)
-                        Stats.record(this, text!!, seconds, s.app)
+                    before == null -> runCommand(cmd)
+                    // "…text…, out of context, make this longer": rewrite what you just said, then type it.
+                    cmd is Commands.Cmd.Rewrite -> rewrite(cmd.instruction, before, s.limit)
+                    // "…text…, out of context, short": that length from now on, starting with this text.
+                    cmd is Commands.Cmd.Length && Ai.hasKey(this) && (cmd.length.isNotEmpty() || prefs.persona != null) -> {
+                        runCommand(cmd)
+                        val p = prefs.persona
+                        rewrite(if (p != null) "Make me sound like $p" else "Keep what I said, in my own voice", before, s.limit)
                     }
+                    else -> { deliver(before, s.limit); Stats.record(this, before, seconds, s.app); runCommand(cmd) }
+                }
+            }
+            return
+        }
+        var text = said?.let { process(it, s.style, s.cat) }
+        var problem: String? = null
+        // "Talk like …" mode: every dictation rewritten in that voice.
+        val persona = if (s.plainOnly) null else prefs.persona
+        // AI fixes misheard words (not needed when the AI rewrites or translates it anyway).
+        if (text != null && prefs.aiFix && persona == null && s.aiTarget == null && Ai.hasKey(this) &&
+            text.split(" ").size >= 3) {
+            text = runCatching { Ai.fixMistakes(this, text!!, Words.prompt(this).trimEnd('.')) }.getOrDefault(text)
+        }
+        s.plain = text
+        if (text != null && Royal.wanted(persona) && !Characters.isMix(persona!!) && (prefs.instantRoyal || !Ai.hasKey(this))) {
+            text = Royal.apply(text, prefs.charIntensity)   // instant, no AI
+        } else if (text != null && Instant.has(persona) && !Characters.isMix(persona!!) && (prefs.instantChars || !Ai.hasKey(this))) {
+            text = Instant.apply(persona!!, text, prefs.charIntensity) ?: text   // instant character, no AI
+        } else if (text != null && persona != null && Ai.hasKey(this)) {
+            text = try { Ai.rewrite(this, text, Royal.instruction(persona, this), s.limit, who = persona) } catch (e: Ai.Failure) {
+                // The AI went wrong: the instant version of the character if there is one, else your own words.
+                val instant = if (!Characters.isMix(persona)) Instant.apply(persona, text!!, prefs.charIntensity) else null
+                problem = if (instant != null) "AI character didn't work this time, used the instant one" else e.message
+                instant ?: text
+            }
+        }
+        if (text != null && s.aiTarget != null && !s.plainOnly) {
+            text = try { finishTranslation(s, text, usePre = persona == null) } catch (e: Ai.Failure) { problem = e.message; text }
+        }
+        if (caps) text = text?.uppercase()
+        // Roblox: words its filter hides are swapped, and anything too long is shortened into one message.
+        if (text != null) text = finishForApp(s.app, text, s.limit)
+        main.post {
+            if (s.token != sessionToken) return@post
+            endSession()
+            working = false
+            setState(BubbleView.State.IDLE)
+            problem?.let { toast("AI step skipped: $it") }
+            when {
+                failed -> toast("Couldn't turn that into text")
+                text.isNullOrEmpty() -> toast("Didn't catch any words")
+                else -> {
+                    deliverFinal(s, text!!)
+                    Stats.record(this, text!!, seconds, s.app)
                 }
             }
         }
@@ -906,6 +1004,7 @@ class BubbleService : Service() {
     /** Forget the current dictation: anything still being worked on is dropped. */
     private fun endSession() {
         session?.live?.let { l -> worker.execute { l.cancel() } }
+        session?.google?.cancel(); googleOn = false
         session = null
         sessionToken++
         hideLive()
@@ -978,7 +1077,7 @@ class BubbleService : Service() {
             val p = overlayParams(minOf(dm.widthPixels - dpx(24), dpx(340)), WindowManager.LayoutParams.WRAP_CONTENT)
             runCatching { wm.addView(tv, p) }.onSuccess { liveView = tv }
         }
-        v.text = text + if (recorder.isRecording) " …" else ""
+        v.text = text + if (listening) " …" else ""
         positionLive()
     }
 
@@ -1413,7 +1512,7 @@ class BubbleService : Service() {
     private fun updateBubble() {
         val v = view ?: return
         // Only a recording keeps it on screen without a keyboard: AI and text work finish in the background.
-        val busy = recorder.isRecording
+        val busy = listening
         // Hide only when keyboard detection is confirmed to work on this phone (the accessibility
         // service sees the keyboard directly; otherwise Home verifies it). Otherwise always show.
         val verified = InsertService.isOn || (prefs.keyboardVerified && !prefs.keyboardBroken)
@@ -1456,6 +1555,7 @@ class BubbleService : Service() {
         main.removeCallbacksAndMessages(null)
         watcher?.stop()
         if (recorder.isRecording) recorder.cancel()
+        session?.google?.cancel(); googleOn = false
         if (working) Whisper.abort()
         view?.let { runCatching { wm.removeView(it) } }
         removeExtras()

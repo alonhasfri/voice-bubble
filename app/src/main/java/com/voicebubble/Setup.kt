@@ -21,7 +21,9 @@ object Setup {
     fun modelReady(c: Context): Boolean {
         val p = Prefs(c)
         return Models.isDownloaded(c, Models.byId(p.modelId)) ||
-            (p.engine == "live" && Live.isDownloaded(c, Live.byId(p.liveModelId)))
+            (p.engine == "live" && Live.isDownloaded(c, Live.byId(p.liveModelId))) ||
+            (p.engine == "google" && GoogleSpeech.available(c)) ||
+            (p.engine == "cloud" && Cloud.hasKey(c))
     }
 
     fun askMic(a: Activity) {

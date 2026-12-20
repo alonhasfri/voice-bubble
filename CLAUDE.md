@@ -10,7 +10,11 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
 
 - Speech to text runs on the phone: Whisper (whisper.cpp v1.7.6, two native builds, "base" and
   "fast" with i8mm, picked at runtime, flash attention on) and the sherpa-onnx streaming "Live"
-  engine. The voice never leaves the phone.
+  engine. With those, the voice never leaves the phone.
+- Two faster, more accurate engines that use the internet (opt-in, in Speech model): "google" = Android's
+  SpeechRecognizer (Google's speech service, like Gboard; `GoogleSpeech.kt`, restarts itself after pauses, formatting on
+  Android 13+) and "cloud" = Whisper large-v3 turbo on Groq with the user's free `gsk_` key (`Cloud.kt`, falls back to the
+  phone model). Both feed the same `afterSpeech()` steps in BubbleService.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's
   own key: OpenRouter `sk-or-` (usual, free), Claude `sk-ant`, or Gemini.
 - Two APKs:

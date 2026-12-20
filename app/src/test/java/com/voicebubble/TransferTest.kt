@@ -25,3 +25,14 @@ class TransferTest {
         assertEquals("{\"v\":1}", String(Transfer.gunzip(Transfer.decrypt(Transfer.encrypt(data, secret), secret))))
     }
 }
+
+class CloudWavTest {
+    @org.junit.Test fun wavHeader() {
+        val w = Cloud.wav(FloatArray(16000) { 0.5f })
+        org.junit.Assert.assertEquals(44 + 32000, w.size)
+        org.junit.Assert.assertEquals("RIFF", String(w, 0, 4))
+        org.junit.Assert.assertEquals("WAVE", String(w, 8, 4))
+        org.junit.Assert.assertEquals("en-US", GoogleSpeech.locale("en"))
+        org.junit.Assert.assertNull(GoogleSpeech.locale("auto"))
+    }
+}

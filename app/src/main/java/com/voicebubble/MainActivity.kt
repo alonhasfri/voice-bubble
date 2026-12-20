@@ -75,6 +75,21 @@ class MainActivity : Screen() {
             page.addView(setupCard(steps), Ui.lp(this, 14))
         }
 
+        // Still on a phone model: point to the faster, more accurate engine once.
+        val prefs = Prefs(this)
+        if (prefs.engine != "google" && prefs.engine != "cloud" && GoogleSpeech.available(this) &&
+            !getSharedPreferences("voice", MODE_PRIVATE).getBoolean("googleTipDone", false)) {
+            page.addView(Ui.card(this).apply {
+                background = Ui.rounded(Ui.tone(this@MainActivity, "gold").first, dp(20).toFloat())
+                addView(Ui.row(this@MainActivity, R.drawable.ui_zap, "gold", "Faster and more accurate: Google speech",
+                    sub = "The same kind of speech-to-text as Gboard voice typing: words appear as you talk. Tap to switch (change back any time in Speech model)") {
+                    prefs.engine = "google"
+                    getSharedPreferences("voice", MODE_PRIVATE).edit().putBoolean("googleTipDone", true).apply()
+                    refreshBubble(); toast("Google speech on ✓"); render()
+                })
+            }, Ui.lp(this, 14))
+        }
+
         // One short page at a time instead of one long scroll.
         page.addView(Ui.segmented(this, listOf("Main", "Writing", "Options", "Activity"), homeTab) { i -> homeTab = i; render() }, Ui.lp(this, 16))
         when (homeTab) {
@@ -111,7 +126,12 @@ class MainActivity : Screen() {
     /** The things you use most, as big tiles (two to a row). */
     private fun tiles(): View {
         val prefs = Prefs(this)
-        val model = if (prefs.engine == "live") Live.byId(prefs.liveModelId).title else Models.byId(prefs.modelId).title.substringBefore(" (")
+        val model = when (prefs.engine) {
+            "google" -> "Google · like Gboard"
+            "cloud" -> "Cloud Whisper"
+            "live" -> Live.byId(prefs.liveModelId).title
+            else -> Models.byId(prefs.modelId).title.substringBefore(" (")
+        }
         val items = listOf(
             Tile(R.drawable.ui_user, "orange", "Talk like", prefs.persona ?: "Normal") { pickPersona() },
             Tile(R.drawable.ui_star, "gold", "Bubble skin", Skins.byId(this, prefs.skin).title) { startActivity(Intent(this, SkinsActivity::class.java)) },
@@ -264,7 +284,8 @@ class MainActivity : Screen() {
         val live = prefs.engine == "live"
         val rows = mutableListOf<View>(
             Ui.row(this, R.drawable.ui_cpu, "purple", "Speech model",
-                value = (if (live) Live.byId(prefs.liveModelId).title else model.title).substringBefore(" (") +
+                value = when (prefs.engine) { "google" -> "Google"; "cloud" -> "Cloud Whisper"
+                    else -> (if (live) Live.byId(prefs.liveModelId).title else model.title).substringBefore(" (") } +
                     if (Setup.modelReady(this)) "" else " · download",
                 valueColor = if (Setup.modelReady(this)) null else p.danger) {
                 startActivity(Intent(this, ModelActivity::class.java))

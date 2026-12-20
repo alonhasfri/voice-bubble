@@ -28,6 +28,27 @@ class ModelActivity : Screen() {
                 "If you speak English, pick an English model: they're more accurate and never mistake your language.")
             .apply { setPaddingRelative(dp(4), dp(14), dp(4), 0) })
 
+        // The fast, accurate engines (they use the internet).
+        page.addView(Ui.sectionTitle(this, "Fastest and most accurate"))
+        val gOk = GoogleSpeech.available(this)
+        page.addView(engineCard(prefs, "google", R.drawable.ui_zap, "gold", "Google · like Gboard (recommended)",
+            if (gOk) "Google's speech service, the same kind Gboard voice typing uses. Words appear as you talk, any language, " +
+                "punctuation on Android 13+. Free. Your voice goes to Google (unless your phone has the offline pack)."
+            else "Not on this phone: install or turn on the \"Google\" app / \"Speech Services by Google\".", enabled = gOk) {
+            prefs.engine = "google"; refreshBubble(); render()
+        }, Ui.lp(this, 4))
+        page.addView(engineCard(prefs, "cloud", R.drawable.ui_target, "purple", "Cloud Whisper · Groq",
+            "Whisper large-v3 turbo, far more accurate than phone models, back in about a second. Needs a free Groq key" +
+                (if (Cloud.hasKey(this)) " (saved ✓)." else ". Your voice goes to Groq. Falls back to the phone model if it can't.")) {
+            if (!Cloud.hasKey(this)) askGroqKey { prefs.engine = "cloud"; refreshBubble(); render() }
+            else { prefs.engine = "cloud"; refreshBubble(); render() }
+        }, Ui.lp(this, 12))
+        if (Cloud.hasKey(this)) page.addView(Ui.group(this, listOf(Ui.row(this, R.drawable.ui_key, "purple", "Groq key", value = "Saved ✓") {
+            askGroqKey { render() }
+        })), Ui.lp(this, 12))
+        page.addView(Ui.note(this, "Below: models that run on the phone with no internet (slower, less accurate).")
+            .apply { setPaddingRelative(dp(6), dp(14), dp(6), 0) })
+
         // Slower phone: Whisper waits until you stop, so point to the Live engine.
         if (!Cpu.hasI8mm()) page.addView(Ui.paddedCard(this).apply {
             addView(Ui.text(this@ModelActivity, "Fastest on your phone: Live · English", 16f, p.ink))
@@ -179,6 +200,38 @@ class ModelActivity : Screen() {
             }))
         }
         Ui.plainScreen(this, page)
+    }
+
+    private fun engineCard(prefs: Prefs, id: String, icon: Int, tone: String, title: String, sub: String,
+                           enabled: Boolean = true, pick: () -> Unit): View {
+        val chosen = prefs.engine == id
+        val card = Ui.paddedCard(this)
+        (card.background as GradientDrawable).setStroke(dp(if (chosen) 2 else 1), if (chosen) p.accent else p.border)
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(Ui.tile(this, icon, tone))
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPaddingRelative(dp(12), 0, dp(8), 0)
+            addView(Ui.text(this@ModelActivity, title, 16f, if (enabled) p.ink else p.muted))
+            addView(Ui.note(this@ModelActivity, sub).apply { setPaddingRelative(0, dp(3), 0, 0) })
+        }
+        head.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        head.addView(RadioButton(this).apply { isChecked = chosen; isClickable = false; isEnabled = enabled })
+        card.addView(head)
+        if (enabled) { card.isClickable = true; Ui.ripple(this, card); card.setOnClickListener { if (!chosen) pick() } }
+        return card
+    }
+
+    private fun askGroqKey(done: () -> Unit) {
+        val f = Ui.field(this, "gsk_…").apply { setText(Cloud.key(this@ModelActivity)) }
+        Ui.dialog(this).setTitle("Groq key (free)")
+            .setMessage("Sign in at console.groq.com → API Keys → Create. Copy it and paste it here. It stays on your phone.")
+            .setView(Ui.padded(this, f))
+            .setPositiveButton("Save") { _, _ -> Cloud.setKey(this, f.text.toString()); if (Cloud.hasKey(this)) done() else render() }
+            .setNeutralButton("Get a key") { _, _ ->
+                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://console.groq.com/keys")))
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     /** Lets a running bubble pick up the new engine/model. */
