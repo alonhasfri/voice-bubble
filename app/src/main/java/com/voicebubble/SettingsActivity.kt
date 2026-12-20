@@ -145,7 +145,7 @@ class SettingsActivity : Screen() {
         page.addView(Ui.sectionTitle(this, "About"))
         page.addView(Ui.group(this, listOf(
             Ui.row(this, R.drawable.ui_help, "green", "How to use") { help() },
-            Ui.row(this, R.drawable.ui_download, "blue", "Check for updates", value = "build ${Updates.current}") { checkUpdates() },
+            Ui.row(this, R.drawable.ui_download, "blue", "Check for updates", value = "version ${Updates.currentName}") { checkUpdates() },
         )))
         page.addView(Ui.note(this, "Voice Bubble ${if (BuildConfig.AUTOTYPE) "(autotype)" else ""} · speech recognition by Whisper (whisper.cpp, MIT licence)")
             .apply { setPaddingRelative(dp(4), dp(10), dp(4), 0) })
@@ -182,7 +182,7 @@ class SettingsActivity : Screen() {
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 if (r == null) toast("You have the newest version (or no connection)")
-                else Ui.dialog(this).setTitle("Build ${r.build} is ready")
+                else Ui.dialog(this).setTitle("Version ${r.version} is ready")
                     .setMessage("Tap Download, open the file, then tap Update. Your model, words and settings stay.")
                     .setPositiveButton("Download") { _, _ ->
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(r.apkUrl))) }

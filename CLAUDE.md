@@ -56,7 +56,11 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
 - CI `.github/workflows/build.yml` runs on every push to `main`: NDK 26.3.11579264, CMake 3.22.1,
   sherpa-onnx 1.13.5 AAR, unit tests, both APKs; a `windows` job (windows-2022, jpackage); then `publish` makes ONE
   release `voice-bubble-<N>` with the APKs + Windows files, marked Latest.
-  Version = run number + 100, which continues the builds from combo-checker (up to 63).
+  Build number (VERSION_CODE) = run number + 100, which continues the builds from combo-checker (up to 63); it only
+  makes updates install. The version people see comes from the `VERSION` file ("2.0"): the release is titled
+  "Voice Bubble 2.0", a rebuild of the same version gets 2.0.1, 2.0.2 automatically. Tags stay `voice-bubble-<N>`
+  (old apps' update check reads them). Bump `VERSION` when shipping: +0.1 for new features, +1.0 for big changes,
+  leave it for small fixes.
 - It publishes only when the `SIGNING_KEYSTORE_B64` secret is set. It must stay the same key, or
   installs stop updating. Never commit it.
 - The `models` release hosts `ggml-distil-small.en-q8_0.bin`.

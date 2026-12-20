@@ -597,7 +597,7 @@ class MainActivity : Screen() {
     private fun updateCard(r: Updates.Release): View = Ui.card(this).apply {
         background = Ui.rounded(p.accentSoft, dp(20).toFloat())
         addView(Ui.row(this@MainActivity, R.drawable.ui_download, "blue", "New version ready",
-            sub = "Build ${r.build} · installs over this one, nothing is lost") { openUpdate(r) })
+            sub = "Version ${r.version} · installs over this one, nothing is lost") { openUpdate(r) })
     }
 
     private fun openUpdate(r: Updates.Release) {

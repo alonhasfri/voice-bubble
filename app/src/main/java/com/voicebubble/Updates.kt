@@ -10,7 +10,13 @@ import java.net.URL
  * so the new APK installs as an update: no uninstalling, the model and your words stay.
  */
 object Updates {
-    class Release(val build: Int, val apkUrl: String, val pageUrl: String)
+    class Release(val build: Int, val apkUrl: String, val pageUrl: String, val name: String = "") {
+        /** "2.1", or the build number for releases from before version names. */
+        val version get() = name.ifEmpty { "build $build" }
+    }
+
+    /** The version you have, e.g. "2.0" (older builds were named "voice-123"). */
+    val currentName: String get() = BuildConfig.VERSION_NAME.let { if (it.startsWith("voice-")) "build ${it.removePrefix("voice-")}" else it }
 
     val current get() = BuildConfig.VERSION_CODE
     private val assetName get() = if (BuildConfig.AUTOTYPE) "voice-bubble-autotype.apk" else "voice-bubble.apk"
@@ -32,7 +38,8 @@ object Updates {
             for (j in 0 until assets.length()) {
                 val a = assets.getJSONObject(j)
                 if (a.optString("name") == assetName && (best == null || n > best.build)) {
-                    best = Release(n, a.optString("browser_download_url"), r.optString("html_url"))
+                    best = Release(n, a.optString("browser_download_url"), r.optString("html_url"),
+                        r.optString("name").removePrefix("Voice Bubble ").takeIf { Regex("^\\d+(\\.\\d+)+$").matches(it) }.orEmpty())
                 }
             }
         }
@@ -44,13 +51,13 @@ object Updates {
         val last = sp(c).getLong("updCheckedAt", 0L)
         if (!force && System.currentTimeMillis() - last < 3600_000L) {
             val b = sp(c).getInt("updBuild", 0)
-            done(if (b > current) Release(b, sp(c).getString("updApk", "")!!, sp(c).getString("updPage", "")!!) else null)
+            done(if (b > current) Release(b, sp(c).getString("updApk", "")!!, sp(c).getString("updPage", "")!!, sp(c).getString("updName", "")!!) else null)
             return
         }
         Thread {
             val r = fetchNewest()
             if (r != null) sp(c).edit().putLong("updCheckedAt", System.currentTimeMillis())
-                .putInt("updBuild", r.build).putString("updApk", r.apkUrl).putString("updPage", r.pageUrl).apply()
+                .putInt("updBuild", r.build).putString("updApk", r.apkUrl).putString("updPage", r.pageUrl).putString("updName", r.name).apply()
             done(if (r != null && r.build > current) r else null)
         }.start()
     }

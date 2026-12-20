@@ -9,6 +9,8 @@ import javax.swing.SwingUtilities
 object Updates {
     /** A newer build, when there is one (shown on Home). */
     @Volatile var available: Int? = null
+    /** Its version name, e.g. "2.1". */
+    @Volatile var availableName: String = ""
 
     const val DOWNLOAD = "https://github.com/alonhasfri/voice-bubble/releases/latest/download/VoiceBubble-Setup.exe"
 
@@ -17,7 +19,9 @@ object Updates {
             val c = URL("https://api.github.com/repos/alonhasfri/voice-bubble/releases/latest").openConnection() as HttpURLConnection
             c.connectTimeout = 8000; c.readTimeout = 8000
             c.setRequestProperty("Accept", "application/vnd.github+json")
-            JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("tag_name").substringAfterLast('-').toIntOrNull()
+            val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            availableName = o.optString("name").removePrefix("Voice Bubble ")
+            o.optString("tag_name").substringAfterLast('-').toIntOrNull()
         }.getOrNull()
         SwingUtilities.invokeLater {
             when {
@@ -25,7 +29,7 @@ object Updates {
                 App.version in 1 until latest && quiet -> { available = latest; MainWindow.refresh() }
                 App.version in 1 until latest -> {
                     available = latest
-                    Dlg.confirm("Update", "Build $latest of Voice Bubble is out (you have ${App.version}). Download it? Run VoiceBubble-Setup.exe; your settings stay.", "Download") { Settings.browse(DOWNLOAD) }
+                    Dlg.confirm("Update", "Voice Bubble ${availableName.ifEmpty { "build $latest" }} is out (you have ${App.versionName}). Download it? Run VoiceBubble-Setup.exe; your settings stay.", "Download") { Settings.browse(DOWNLOAD) }
                 }
                 else -> if (!quiet) Dlg.message("Updates", "You have the newest version ✓")
             }

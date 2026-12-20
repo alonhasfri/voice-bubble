@@ -142,7 +142,7 @@ object MainWindow {
         page.add(K.header("Voice Bubble", "Speak in any program. Free and on your computer.") { go("settings") })
         Updates.available?.let { b ->
             page.add(K.card().apply {
-                add(K.row("ui_download", "green", "Update ready: build $b", sub = "You have build ${App.version}. Click to download") { Settings.browse(Updates.DOWNLOAD) })
+                add(K.row("ui_download", "green", "Update ready: version ${Updates.availableName.ifEmpty { "build $b" }}", sub = "You have version ${App.versionName}. Click to download") { Settings.browse(Updates.DOWNLOAD) })
             }, 16)
         }
         page.add(hero(), 16)
@@ -597,7 +597,7 @@ object MainWindow {
         )))
         page.add(K.sectionTitle("About"))
         page.add(K.group(listOf(
-            K.row("ui_download", "green", "Check for updates", if (App.version > 0) "Build ${App.version}" else null) { Updates.check(quiet = false) },
+            K.row("ui_download", "green", "Check for updates", "Version ${App.versionName}") { Updates.check(quiet = false) },
             K.row("ui_file", "gray", "Open the settings folder") { runCatching { Desktop.getDesktop().open(App.filesDir) } },
             K.row("ui_x", "red", "Quit Voice Bubble", chevron = false, danger = true) { Main.quit() },
         )))

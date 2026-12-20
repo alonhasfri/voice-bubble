@@ -11,6 +11,9 @@ object App : Context(appFolder()) {
     /** This build's number (the same numbers as the phone app), 0 when run from source. */
     val version: Int by lazy { App::class.java.`package`?.implementationVersion?.toIntOrNull() ?: 0 }
 
+    /** The version people see, e.g. "2.0". */
+    val versionName: String by lazy { App::class.java.`package`?.specificationVersion ?: "dev" }
+
     val isWindows = System.getProperty("os.name").lowercase().contains("win")
 
     /** Desktop-only settings (kept next to the phone-style ones). */

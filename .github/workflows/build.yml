@@ -6,7 +6,26 @@ on:
 permissions:
   contents: write
 jobs:
+  # The version people see (2.0, 2.1, 3.0…) comes from the VERSION file; a second build of the same version gets
+  # a third number (2.0.1, 2.0.2). The build number (VERSION_CODE) still climbs every time, so updates install.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.v.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(tr -d ' \r\n' < VERSION)
+          taken=$(gh api "repos/${{ github.repository }}/releases?per_page=100" --jq '.[].name' 2>/dev/null | grep -cE "^Voice Bubble ${base//./\\.}(\.[0-9]+)?$" || true)
+          if [ "${taken:-0}" -gt 0 ]; then name="$base.$taken"; else name="$base"; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "Version $name"
+
   build:
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -65,7 +84,7 @@ jobs:
       - name: Build
         env:
           VERSION_CODE: ${{ env.CODE }}
-          VERSION_NAME: voice-${{ env.CODE }}
+          VERSION_NAME: ${{ needs.version.outputs.name }}
         run: gradle testBasicReleaseUnitTest assembleBasicRelease assembleAutotypeRelease --no-daemon
       - name: Keep the APKs for the release
         if: steps.key.outputs.signed == 'true'
@@ -83,6 +102,7 @@ jobs:
   # Voice Bubble for Windows: the same code as the phone app (text tools, characters, AI, dictionary…) with a
   # Windows bubble, keyboard shortcut and typing. Added to the same release as the APKs.
   windows:
+    needs: version
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -106,6 +126,7 @@ jobs:
         shell: bash
         env:
           VERSION_CODE: ${{ env.CODE }}
+          VERSION_NAME: ${{ needs.version.outputs.name }}
         run: gradle -p desktop installDist --no-daemon
       - name: Package (no Java needed on the PC)
         shell: bash
@@ -141,7 +162,7 @@ jobs:
   # One release with everything, marked Latest (phones and PCs look for updates there).
   # Only when the APKs were built and signed; the Windows files are added when they built.
   publish:
-    needs: [build, windows]
+    needs: [version, build, windows]
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -162,6 +183,6 @@ jobs:
           # https://github.com/alonhasfri/voice-bubble/releases/latest/download/VoiceBubble-Setup.exe
           gh release create "voice-bubble-$CODE" $files \
             --target "${{ github.sha }}" \
-            --title "Voice Bubble build $CODE" \
-            --notes "Voice Bubble: floating microphone, on-device speech to text. Phone: tap voice-bubble-autotype.apk to install (types for you; Play Protect may warn). voice-bubble.apk copies the text instead. Windows: VoiceBubble-Setup.exe installs it (or unzip VoiceBubble-Windows.zip and run Voice Bubble.exe)." \
+            --title "Voice Bubble ${{ needs.version.outputs.name }}" \
+            --notes "Version ${{ needs.version.outputs.name }} (build $CODE). Voice Bubble: floating microphone, on-device speech to text. Phone: tap voice-bubble-autotype.apk to install (types for you; Play Protect may warn). voice-bubble.apk copies the text instead. Windows: VoiceBubble-Setup.exe installs it (or unzip VoiceBubble-Windows.zip and run Voice Bubble.exe)." \
             --latest

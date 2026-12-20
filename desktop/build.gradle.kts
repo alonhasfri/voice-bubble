@@ -41,4 +41,4 @@ application {
 }
 
 val appVersion = (System.getenv("VERSION_CODE") ?: "0")
-tasks.jar { manifest { attributes("Implementation-Version" to appVersion) } }
+tasks.jar { manifest { attributes("Implementation-Version" to appVersion, "Specification-Version" to (System.getenv("VERSION_NAME") ?: "dev")) } }
