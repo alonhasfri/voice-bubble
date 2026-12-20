@@ -19,6 +19,8 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   672 MB from csukuangfj on Hugging Face): used automatically when there's no internet, or on a phone call with the
   Google engine (Android's recognizer can't use the mic during calls; our own recorder can, and the owner relies on
   dictating during calls). Can also be picked as the main engine.
+- "deepgram" engine (`Deepgram.kt`): Nova-3 streamed over a WebSocket (OkHttp) as you talk, user's own key; falls back
+  to one Deepgram upload, then Parakeet, then Whisper.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's
   own key: OpenRouter `sk-or-` (usual, free), Claude `sk-ant`, or Gemini.
 - Two APKs:

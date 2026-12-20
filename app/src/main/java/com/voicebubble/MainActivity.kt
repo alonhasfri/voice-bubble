@@ -130,6 +130,7 @@ class MainActivity : Screen() {
             "google" -> "Google · like Gboard"
             "cloud" -> "Cloud Whisper"
             "parakeet" -> "Parakeet (offline)"
+            "deepgram" -> "Deepgram"
             "live" -> Live.byId(prefs.liveModelId).title
             else -> Models.byId(prefs.modelId).title.substringBefore(" (")
         }
@@ -285,7 +286,7 @@ class MainActivity : Screen() {
         val live = prefs.engine == "live"
         val rows = mutableListOf<View>(
             Ui.row(this, R.drawable.ui_cpu, "purple", "Speech model",
-                value = when (prefs.engine) { "google" -> "Google"; "cloud" -> "Cloud Whisper"; "parakeet" -> "Parakeet"
+                value = when (prefs.engine) { "google" -> "Google"; "cloud" -> "Cloud Whisper"; "parakeet" -> "Parakeet"; "deepgram" -> "Deepgram"
                     else -> (if (live) Live.byId(prefs.liveModelId).title else model.title).substringBefore(" (") } +
                     if (Setup.modelReady(this)) "" else " · download",
                 valueColor = if (Setup.modelReady(this)) null else p.danger) {

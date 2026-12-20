@@ -606,6 +606,8 @@ class BubbleService : Service() {
         var cloud = false
         /** Parakeet (offline) turns the parts into text. */
         var parakeet = false
+        /** The Deepgram engine: audio streamed, words back as you talk. */
+        var deepgram: Deepgram.Stream? = null
         var cloudLang = "auto"
         var cloudToEnglish = false
     }
@@ -642,7 +644,8 @@ class BubbleService : Service() {
 
     private fun startRecording() {
         var chosen = Models.byId(prefs.modelId)
-        if (!Setup.modelReady(this) && !(prefs.engine == "cloud" && Cloud.hasKey(this)) && !Parakeet.ready(this)) {
+        if (!Setup.modelReady(this) && !(prefs.engine == "cloud" && Cloud.hasKey(this)) &&
+            !(prefs.engine == "deepgram" && Deepgram.hasKey(this)) && !Parakeet.ready(this)) {
             toast("Open Voice Bubble and download the speech model first")
             return
         }
@@ -669,7 +672,7 @@ class BubbleService : Service() {
         // No internet, or on a call: the online engines can't be used, so the offline backup (Parakeet) takes over.
         val net = online()
         val call = inCall()
-        val wantOnline = prefs.engine == "google" || prefs.engine == "cloud"
+        val wantOnline = prefs.engine == "google" || prefs.engine == "cloud" || prefs.engine == "deepgram"
         val spokenLang = appLang ?: prefs.lang
         val backupNeeded = wantOnline && (!net || (call && prefs.engine == "google"))
         if (prefs.engine == "parakeet" || backupNeeded) {
@@ -696,6 +699,11 @@ class BubbleService : Service() {
             s.cloud = true
             s.cloudLang = appLang ?: prefs.lang
             s.cloudToEnglish = target.equals("English", true)
+        }
+        // Deepgram: stream the audio, the words come back while you talk.
+        if (!backupNeeded && prefs.engine == "deepgram" && Deepgram.hasKey(this)) {
+            val d = Deepgram.Stream(Deepgram.key(this), spokenLang) { t -> main.post { if (s.token == sessionToken) typeLive(s, t) } }
+            runCatching { d.start() }.onSuccess { s.deepgram = d; s.whisperFinal = false; s.cloudLang = spokenLang }
         }
         // Live engine: English, no on-phone translation (Whisper does that), model downloaded and loaded.
         // Live engine: English (anything unless this app is set to another language), no on-phone translation.
@@ -729,7 +737,7 @@ class BubbleService : Service() {
         Sounds.start(prefs.sound)
         setState(BubbleView.State.RECORDING)
         main.post(ticker)
-        main.postDelayed(chunker, if (s.live != null) 150 else 1000)
+        main.postDelayed(chunker, if (s.deepgram != null) 100 else if (s.live != null) 150 else 1000)
     }
 
     private fun startGoogle(s: Session, lang: String) {
@@ -787,6 +795,12 @@ class BubbleService : Service() {
         override fun run() {
             val s = session ?: return
             if (!recorder.isRecording) return
+            s.deepgram?.let { d ->
+                val total = recorder.sampleCount
+                if (total > s.fed) { d.feed(recorder.copy(s.fed, total)); s.fed = total }
+                main.postDelayed(this, 100)
+                return
+            }
             s.live?.let { live ->
                 // Live: hand over the new audio; the words appear as it goes.
                 val total = recorder.sampleCount
@@ -892,7 +906,17 @@ class BubbleService : Service() {
                 if (audio.size > s.fed) l.feed(audio.copyOfRange(s.fed, audio.size))
                 clean(l.finish()).takeIf { it.isNotEmpty() }
             }
-            if (s.whisperFinal) {
+            val dg = s.deepgram
+            if (dg != null) {
+                if (audio.size > s.fed) dg.feed(audio.copyOfRange(s.fed, audio.size))
+                val streamed = dg.finish()?.let { clean(it) }?.takeIf { it.isNotEmpty() }
+                // Streaming didn't work: the whole recording to Deepgram at once, else Parakeet, else the phone model.
+                said = streamed ?: Deepgram.transcribe(this, Audio.trimSilence(audio), s.cloudLang)?.let { clean(it) }?.takeIf { it.isNotEmpty() }
+                    ?: (if (Parakeet.ready(this)) Parakeet.transcribe(this, Audio.trimSilence(audio)) else null)?.let { clean(it) }?.takeIf { it.isNotEmpty() }
+                    ?: (if (java.io.File(s.modelPath).exists()) runCatching { Whisper.transcribe(s.modelPath, Audio.trimSilence(audio), s.lang, s.prompt, s.extra, s.toEnglish) }.getOrNull() else null)?.let { clean(it) }
+                if (streamed == null) dg.error?.let { e -> main.post { toast("Deepgram: $e") } }
+                failed = said == null
+            } else if (s.whisperFinal) {
                 // Whisper's text is the final one (more accurate); Live's draft only if Whisper got nothing.
                 val parts = synchronized(s) { s.parts.map { it.orEmpty() } }
                 val whisper = parts.filter { it.isNotBlank() }.joinToString(" ").trim().takeIf { it.isNotEmpty() }
@@ -1041,6 +1065,7 @@ class BubbleService : Service() {
     private fun endSession() {
         session?.live?.let { l -> worker.execute { l.cancel() } }
         session?.google?.cancel(); googleOn = false
+        session?.deepgram?.let { d -> if (!working) d.cancel() }
         session = null
         sessionToken++
         hideLive()

@@ -43,9 +43,17 @@ class ModelActivity : Screen() {
             if (!Cloud.hasKey(this)) askGroqKey { prefs.engine = "cloud"; refreshBubble(); render() }
             else { prefs.engine = "cloud"; refreshBubble(); render() }
         }, Ui.lp(this, 12))
-        if (Cloud.hasKey(this)) page.addView(Ui.group(this, listOf(Ui.row(this, R.drawable.ui_key, "purple", "Groq key", value = "Saved ✓") {
-            askGroqKey { render() }
-        })), Ui.lp(this, 12))
+        page.addView(engineCard(prefs, "deepgram", R.drawable.ui_spark, "teal", "Deepgram · Nova-3",
+            "The fastest: words appear as you talk, very accurate. Needs a Deepgram key" +
+                (if (Deepgram.hasKey(this)) " (saved ✓)." else " ($200 free credit, then paid). Your voice goes to Deepgram.")) {
+            if (!Deepgram.hasKey(this)) askDeepgramKey { prefs.engine = "deepgram"; refreshBubble(); render() }
+            else { prefs.engine = "deepgram"; refreshBubble(); render() }
+        }, Ui.lp(this, 12))
+        val keyRows = listOfNotNull(
+            if (Cloud.hasKey(this)) Ui.row(this, R.drawable.ui_key, "purple", "Groq key", value = "Saved ✓") { askGroqKey { render() } } else null,
+            if (Deepgram.hasKey(this)) Ui.row(this, R.drawable.ui_key, "teal", "Deepgram key", value = "Saved ✓") { askDeepgramKey { render() } } else null,
+        )
+        if (keyRows.isNotEmpty()) page.addView(Ui.group(this, keyRows), Ui.lp(this, 12))
         // Parakeet: the offline backup (and the engine for phone calls).
         page.addView(Ui.sectionTitle(this, "No internet or on a call"))
         run {
@@ -273,6 +281,18 @@ class ModelActivity : Screen() {
             .setPositiveButton("Save") { _, _ -> Cloud.setKey(this, f.text.toString()); if (Cloud.hasKey(this)) done() else render() }
             .setNeutralButton("Get a key") { _, _ ->
                 startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://console.groq.com/keys")))
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun askDeepgramKey(done: () -> Unit) {
+        val f = Ui.field(this, "Deepgram API key").apply { setText(Deepgram.key(this@ModelActivity)) }
+        Ui.dialog(this).setTitle("Deepgram key")
+            .setMessage("Sign up at console.deepgram.com (free, $200 credit) → API Keys → Create a New API Key. Copy it and paste it here. It stays on your phone.")
+            .setView(Ui.padded(this, f))
+            .setPositiveButton("Save") { _, _ -> Deepgram.setKey(this, f.text.toString()); if (Deepgram.hasKey(this)) done() else render() }
+            .setNeutralButton("Get a key") { _, _ ->
+                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://console.deepgram.com/signup")))
             }
             .setNegativeButton("Cancel", null).show()
     }
