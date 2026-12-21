@@ -148,13 +148,11 @@ class FeaturedPacksTest {
 
 class NewCommandsTest {
     private fun p(s: String) = Commands.parse("out of context, $s")
-    @org.junit.Test fun discordAndBattleAndHelp() {
+    @org.junit.Test fun discordAndHelp() {
         org.junit.Assert.assertTrue((p("roast that") as Commands.Cmd.Reply).instruction.startsWith("Roast"))
         org.junit.Assert.assertEquals("A funny reply", (p("make a funny response") as Commands.Cmd.Reply).instruction)
         org.junit.Assert.assertEquals("A professional, polite reply", (p("respond professionally") as Commands.Cmd.Reply).instruction)
         org.junit.Assert.assertTrue(p("make it less aggressive") is Commands.Cmd.Rewrite)
-        org.junit.Assert.assertEquals(Commands.Cmd.Battle("Sans", "Sukuna"), p("Sans vs Sukuna"))
-        org.junit.Assert.assertEquals(Commands.Cmd.Battle("spamton", "jevil"), p("battle Spamton and Jevil").let { it as Commands.Cmd.Battle }.let { Commands.Cmd.Battle(it.a.lowercase(), it.b.lowercase()) })
         org.junit.Assert.assertEquals(Commands.Cmd.Help, p("what can I say"))
         // Old commands still work.
         org.junit.Assert.assertTrue(p("reply saying I'll be late") is Commands.Cmd.Reply)

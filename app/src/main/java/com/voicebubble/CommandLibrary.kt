@@ -31,8 +31,6 @@ object CommandLibrary {
                 listOf("$w, talk like Sans from now on", "$w, make me sound like a pirate", "$w, talk normally"), needsAi = true),
             Entry("RoyalMode", "Characters", "Royal English", "1500s royal English. The offline one needs no AI.",
                 listOf("$w, royal mode", "$w, offline royal", "$w, back to normal")),
-            Entry("Battle", "Characters", "Character battle", "Two characters rewrite the same thing; tap the one you like.",
-                listOf("$w, Sans vs Sukuna", "$w, battle Spamton and Jevil", "…your text…, $w, Gojo vs Yoda"), needsAi = true),
             Entry("Length", "Characters", "AI text length", "How long AI text is (characters, rewrites, replies).",
                 listOf("$w, short", "$w, medium", "$w, long", "$w, auto")),
             Entry("Mode", "Modes", "Modes", "Turn a saved set of settings on or off." +
@@ -69,6 +67,6 @@ object CommandLibrary {
     fun quickHelp(c: Context): String {
         val w = Prefs(c).commandWord
         return "Say \"$w\", then:\n• undo · correction, author not offer\n• make this shorter / more polite\n• reply · roast that · summarise\n" +
-            "• translate to Spanish · stop translating\n• talk like Sans · talk normally · Sans vs Sukuna\n• short / medium / long\nAll commands: Home → Commands"
+            "• translate to Spanish · stop translating\n• talk like Sans · talk normally\n• short / medium / long\nAll commands: Home → Commands"
     }
 }

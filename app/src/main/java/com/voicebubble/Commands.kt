@@ -39,8 +39,6 @@ object Commands {
         /** How long AI text should be from now on: "short", "medium", "long", or "" for as you said it. */
         data class Length(val length: String) : Cmd()
         object Undo : Cmd()
-        /** "Sans vs Sukuna": both rewrite the text, you tap the one you want. */
-        data class Battle(val a: String, val b: String) : Cmd()
         /** "what can I say?": the command library. */
         object Help : Cmd()
         /** "school mode" / "gaming mode on" (name), "stop school mode" / "mode off" (on = false). */
@@ -259,15 +257,6 @@ object Commands {
             return Cmd.Reply("A professional, polite reply")
         // "what can I say" / "help" / "commands": the command library.
         if (Regex("^(?:what can i say|what can you do|help|commands|show (?:me )?(?:the )?commands|list (?:the )?commands)$").matches(n)) return Cmd.Help
-        // Character battle: "Sans vs Sukuna" / "battle Sans and Sukuna".
-        Regex("^(?:battle |versus )?(.+?) (?:vs|versus) (.+)$").find(n)?.let { m ->
-            if (!m.groupValues[1].startsWith("make") && m.groupValues[2].isNotBlank()) {
-                val (a, b) = rest.replace(Regex("^(?i)(?:battle|versus)\\s+"), "").split(Regex("(?i)\\s+(?:vs\\.?|versus)\\s+"), 2).map { it.trim().trimEnd('.', '!') }
-                    .let { if (it.size == 2) it[0] to it[1] else m.groupValues[1] to m.groupValues[2] }
-                return Cmd.Battle(a, b)
-            }
-        }
-        Regex("^battle (.+?) (?:and|with|against) (.+)$").find(n)?.let { m -> return Cmd.Battle(m.groupValues[1].trim(), m.groupValues[2].trim()) }
         if (n.startsWith("reply") || n.startsWith("answer")) {
             val instr = rest.replace(Regex("^(?i)(?:reply|answer)[\\s,.:;!-]*"), "").trim().trimEnd('.')
             return Cmd.Reply(instr)

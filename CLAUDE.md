@@ -50,8 +50,8 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
 - Command library (`CommandLibrary.kt`, `CommandsActivity`): searchable list built from the real syntax, practice box,
   most-used (counted in "cmdUse"), your shortcuts/modes; "<word>, what can I say" (`Cmd.Help`) shows a short list next to
   the bubble; reachable from Home, the Writing tab and the quick menu.
-- Reactions: "roast that", "make a funny response", "respond professionally" are `Cmd.Reply` tones. Character battle:
-  "Sans vs Sukuna" (`Cmd.Battle`, or persona "A vs B") → both versions to tap (showReplies). Instant callouts: a dictation
+- Reactions: "roast that", "make a funny response", "respond professionally" are `Cmd.Reply` tones.
+ (The owner did NOT want a "character battle" feature: don't add one.) Instant callouts: a dictation
   that is exactly one shortcut is typed at once, no AI steps (`Words.exactShortcut`). Corrections ("correction, …") feed
   `offerWord` (learned for good the 2nd time); learned fixes + dictionary go to Google bias / Deepgram keyterms. Live box:
   words the engine hasn't settled are grey italic. Mega also weighs mixing Hebrew+English (→ Groq, language auto) and

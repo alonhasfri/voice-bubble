@@ -174,7 +174,6 @@ object Engine {
                 before == null -> runCommand(cmd)
                 cmd is Commands.Cmd.Rewrite -> rewrite(cmd.instruction, before, s.limit)
                 cmd is Commands.Cmd.Correct -> correct(cmd.what, before)
-                cmd is Commands.Cmd.Battle -> battle(cmd.a, cmd.b, before)
                 else -> { deliver(finishForApp(s.app, before, s.limit)); Stats.record(ctx, before, seconds, s.app); runCommand(cmd) }
             }
             return
@@ -316,9 +315,8 @@ object Engine {
             }
             is Commands.Cmd.Length -> { prefs.aiLength = cmd.length; toast("AI text: ${Ai.lengthName(cmd.length).lowercase()}") }
             is Commands.Cmd.Correct -> correct(cmd.what, null)
-            is Commands.Cmd.Battle -> battle(cmd.a, cmd.b, null)
             Commands.Cmd.Help -> onReplies(listOf("${prefs.commandWord}, undo · correction, author not offer · make this shorter · reply · roast that · " +
-                "translate to Spanish · talk like Sans · Sans vs Sukuna · short / long · school mode · mode off"), "What you can say (click to close)")
+                "translate to Spanish · talk like Sans · short / long · school mode · mode off"), "What you can say (click to close)")
             is Commands.Cmd.Mode -> {
                 val m = cmd.name?.let { com.voicebubble.Modes.find(ctx, it) }
                 if (cmd.on && m != null) { com.voicebubble.Modes.activate(ctx, m); toast("${m.icon} ${m.name} on") }
@@ -348,17 +346,6 @@ object Engine {
         }
         try { swapIn(Ai.rewrite(ctx, text, instr, limit, who = who), fresh != null) }
         catch (e: Ai.Failure) { toast("AI: ${e.message}"); fresh?.let { deliver(it) } }
-    }
-
-    /** "Sans vs Sukuna": both rewrite the same text; click the one you want. */
-    private fun battle(a: String, b: String, fresh: String?) {
-        val text = fresh ?: Typer.last ?: run { toast("Dictate something first, then say \"$a vs $b\""); return }
-        if (!Ai.hasKey(ctx)) { toast("Character battles need an AI key (Settings → AI)"); fresh?.let { deliver(it) }; return }
-        fun one(who: String) = runCatching { Ai.rewrite(ctx, text, Royal.instruction(who, ctx), null, who = who) }
-            .getOrElse { Instant.apply(who, text, prefs.charIntensity) ?: text }
-        val ta = java.util.concurrent.FutureTask { one(a) }.also { Thread(it).start() }
-        val vb = one(b)
-        onReplies(listOf(ta.get(), vb), "Click one · 1st $a, 2nd $b")
     }
 
     /** "correction, author (like the author of a book)": fixes the misheard word in the last text. */

@@ -1042,7 +1042,6 @@ class BubbleService : Service() {
                     cmd is Commands.Cmd.Rewrite -> rewrite(cmd.instruction, before, s.limit)
                     // "…text…, out of context, correction, author": fixed before it's typed.
                     cmd is Commands.Cmd.Correct -> correct(cmd.what, before, s.limit)
-                    cmd is Commands.Cmd.Battle -> battle(cmd.a, cmd.b, before, s.limit)
                     // "…text…, out of context, short": that length from now on, starting with this text.
                     cmd is Commands.Cmd.Length && Ai.hasKey(this) && (cmd.length.isNotEmpty() || prefs.persona != null) -> {
                         runCommand(cmd)
@@ -1069,17 +1068,6 @@ class BubbleService : Service() {
         var problem: String? = null
         // "Talk like …" mode: every dictation rewritten in that voice.
         val persona = if (s.plainOnly) null else prefs.persona
-        // "Sans vs Sukuna": both versions to pick from instead of typing.
-        val battle = persona?.let { Regex("(?i)^(.+?)\\s+(?:vs\\.?|versus)\\s+(.+)$").find(it) }
-        if (text != null && battle != null) {
-            val t = text
-            main.post {
-                if (s.token != sessionToken) return@post
-                endSession(); working = false; setState(BubbleView.State.IDLE)
-                battle(battle.groupValues[1].trim(), battle.groupValues[2].trim(), t, s.limit)
-            }
-            return
-        }
         // AI fixes misheard words (not needed when the AI rewrites or translates it anyway).
         if (text != null && prefs.aiFix && persona == null && s.aiTarget == null && Ai.hasKey(this) &&
             text.split(" ").size >= 3) {
@@ -1418,7 +1406,6 @@ class BubbleService : Service() {
                 })
             }
             is Commands.Cmd.Correct -> { Mega.corrected(this); correct(cmd.what) }
-            is Commands.Cmd.Battle -> battle(cmd.a, cmd.b, null)
             Commands.Cmd.Help -> showSummary(CommandLibrary.quickHelp(this))
             is Commands.Cmd.Mode -> {
                 val m = cmd.name?.let { Modes.find(this, it) }
@@ -1446,27 +1433,6 @@ class BubbleService : Service() {
         if (heard.isEmpty() || meant.isEmpty() || heard.equals(meant, true)) return
         if (ea - i + 1 > 3 || eb - i + 1 > 3) return   // a whole rewrite, not one misheard word
         offerWord(heard, meant)
-    }
-
-    /** "Sans vs Sukuna": both characters rewrite the same text; tap the version you want. */
-    private fun battle(a: String, b: String, fresh: String?, limit: Int? = null) {
-        val text = fresh ?: lastText ?: run { toast("Dictate something first, then say \"$a vs $b\""); return }
-        val instantOk = { who: String -> Instant.has(who) || Royal.wanted(who) }
-        if (!Ai.hasKey(this) && !(instantOk(a) && instantOk(b))) { toast("Character battles need an AI key (Settings → AI)"); fresh?.let { deliver(it, limit) }; return }
-        fun one(who: String): String = when {
-            Royal.wanted(who) && (prefs.instantRoyal || !Ai.hasKey(this)) -> Royal.apply(text, prefs.charIntensity)
-            Instant.has(who) && (prefs.instantChars || !Ai.hasKey(this)) -> Instant.apply(who, text, prefs.charIntensity) ?: text
-            else -> runCatching { Ai.rewrite(this, text, Royal.instruction(who, this), limit, who = who) }
-                .getOrElse { Instant.apply(who, text, prefs.charIntensity) ?: text }
-        }
-        aiJob({
-            val ta = java.util.concurrent.FutureTask { one(a) }.also { Thread(it).start() }
-            val tb = one(b)
-            listOf(ta.get(), tb).joinToString("\u0000")
-        }) { out ->
-            val (va, vb) = out.split("\u0000").let { (it.getOrNull(0) ?: text) to (it.getOrNull(1) ?: text) }
-            showReplies(listOf(va, vb), "Tap one · 1st $a, 2nd $b")
-        }
     }
 
     /** "what can I say?": the command library. */
