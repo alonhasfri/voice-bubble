@@ -328,7 +328,20 @@ class BubbleService : Service() {
 
     /** "Undo" for a few seconds after it typed something (autotype version). */
     private fun addUndoChip() {
-        val c = chip("Undo", 0, "Undo the last dictation") {
+        // Two taps to undo, so a stray tap never deletes what you said: the first asks, the second undoes.
+        var armed = false
+        val disarm = Runnable { armed = false; undoChip?.text = "Undo" }
+        val c = chip("Undo", 0, "Undo the last dictation (tap twice)") {
+            if (!armed) {
+                armed = true
+                undoChip?.text = "Tap again to undo"
+                buzz(10)
+                positionChips()
+                main.removeCallbacks(disarm); main.postDelayed(disarm, 2500)
+                main.removeCallbacks(hideUndo); main.postDelayed(hideUndo, 4000)
+                return@chip
+            }
+            main.removeCallbacks(disarm); disarm.run()
             if (InsertService.instance?.undo() == true) { buzz(15); toast("Undone") } else toast("Can't undo any more")
             undoChip?.visibility = View.GONE
         }.apply {
@@ -343,6 +356,7 @@ class BubbleService : Service() {
 
     private fun showUndo() {
         val c = undoChip ?: return
+        c.text = "Undo"
         c.visibility = View.VISIBLE
         positionChips()
         main.removeCallbacks(hideUndo)
