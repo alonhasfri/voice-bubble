@@ -8,6 +8,7 @@ object Features {
     private fun sp(c: Context) = c.getSharedPreferences("voice", Context.MODE_PRIVATE)
 
     fun isOn(c: Context, f: Feature): Boolean {
+        Modes.over(c, "feat_${f.name}")?.let { return it == "1" }
         val p = Prefs(c)
         return when (f) {
             Feature.COMMANDS, Feature.EMOJI, Feature.FILLER, Feature.NUMBERS -> sp(c).getBoolean("feat_${f.name}", true)
@@ -23,6 +24,7 @@ object Features {
     }
 
     fun set(c: Context, f: Feature, on: Boolean) {
+        Modes.release(c, "feat_${f.name}")
         val p = Prefs(c)
         when (f) {
             Feature.COMMANDS, Feature.EMOJI, Feature.FILLER, Feature.NUMBERS -> sp(c).edit().putBoolean("feat_${f.name}", on).apply()

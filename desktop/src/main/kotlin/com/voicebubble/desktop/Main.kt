@@ -66,6 +66,7 @@ object Main {
             val g = img.createGraphics()
             SkinPainter.paint(g, DeskSkins.byId("classic").spec, 64); SkinPainter.mic(g, 64, Color.WHITE); g.dispose()
         }
+        com.voicebubble.Commands.modeNames = { com.voicebubble.Modes.all(App).map { it.name } }
         Engine.onState = { Bubble.onState(); updateTray() }
         Engine.onToast = { Toast.show(it) }
         Engine.onReplies = { list, title -> Choices.show(list, title) }

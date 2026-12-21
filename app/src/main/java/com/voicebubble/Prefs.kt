@@ -72,8 +72,8 @@ class Prefs(private val ctx: Context) {
         get() = p.getBoolean("extraAcc", false)
         set(v) = p.edit().putBoolean("extraAcc", v).apply()
     var lang: String
-        get() = p.getString("lang", "keyboard")!!
-        set(v) = p.edit().putString("lang", v).apply()
+        get() = Modes.over(ctx, "lang") ?: p.getString("lang", "keyboard")!!
+        set(v) { Modes.release(ctx, "lang"); p.edit().putString("lang", v).apply() }
     /** Show the bubble only while a keyboard is open (it always stays while recording). */
     var onlyWithKeyboard: Boolean
         get() = p.getBoolean("onlyKb", true)
@@ -110,16 +110,16 @@ class Prefs(private val ctx: Context) {
         set(v) = p.edit().putInt("dockLift" + orient, v).apply()
     /** Everything you dictate comes out in CAPITALS (toggled with the ABC button while speaking). */
     var capsLock: Boolean
-        get() = p.getBoolean("caps", false)
-        set(v) = p.edit().putBoolean("caps", v).apply()
+        get() = Modes.over(ctx, "caps")?.let { it == "1" } ?: p.getBoolean("caps", false)
+        set(v) { Modes.release(ctx, "caps"); p.edit().putBoolean("caps", v).apply() }
     /** Translate everything into this language (null = off). "English" works on the phone; others need an AI key. */
     var translateTo: String?
-        get() = p.getString("translateTo", null)
-        set(v) = p.edit().putString("translateTo", v).apply()
+        get() { Modes.over(ctx, "translateTo")?.let { return it.ifEmpty { null } }; return p.getString("translateTo", null) }
+        set(v) { Modes.release(ctx, "translateTo"); p.edit().putString("translateTo", v).apply() }
     /** Bubble look: see Skins. */
     var skin: String
-        get() = p.getString("skin", "classic")!!
-        set(v) = p.edit().putString("skin", v).apply()
+        get() = Modes.over(ctx, "skin") ?: p.getString("skin", "classic")!!
+        set(v) { Modes.release(ctx, "skin"); p.edit().putString("skin", v).apply() }
     /** "off", "chime" or "blip". */
     var sound: String
         get() = p.getString("sound", "off")!!
@@ -146,8 +146,12 @@ class Prefs(private val ctx: Context) {
     /** Everything you dictate is rewritten to sound like this person or style (null = off). Needs an AI key. */
     var persona: String?
         // "Shakespeare" from older versions is now Royal English.
-        get() = p.getString("persona", null)?.let { if (it.equals("Shakespeare", ignoreCase = true)) Royal.NAME else it }
+        get() {
+            Modes.over(ctx, "persona")?.let { return it.ifEmpty { null } }
+            return p.getString("persona", null)?.let { if (it.equals("Shakespeare", ignoreCase = true)) Royal.NAME else it }
+        }
         set(v) {
+            Modes.release(ctx, "persona")
             val who = v?.trim()?.ifEmpty { null }
             p.edit().putString("persona", who).apply()
             // Remembered for the bubble's character picker (newest first).
@@ -155,15 +159,15 @@ class Prefs(private val ctx: Context) {
         }
     /** How strongly characters (and Royal English) come through: 0 low, 1 medium, 2 intense, 3 extreme. */
     var charIntensity: Int
-        get() = p.getInt("charIntensity", 1)
-        set(v) = p.edit().putInt("charIntensity", v.coerceIn(0, 3)).apply()
+        get() = Modes.over(ctx, "charIntensity")?.toIntOrNull() ?: p.getInt("charIntensity", 1)
+        set(v) { Modes.release(ctx, "charIntensity"); p.edit().putInt("charIntensity", v.coerceIn(0, 3)).apply() }
     /** Characters you used lately, newest first. */
     val recentPersonas: List<String>
         get() = p.getString("recentPersonas", "")!!.lines().filter { it.isNotBlank() }
     /** How long AI text should be: "" (as you said it), "short", "medium" or "long". */
     var aiLength: String
-        get() = p.getString("aiLength", "")!!
-        set(v) = p.edit().putString("aiLength", v).apply()
+        get() = Modes.over(ctx, "aiLength") ?: p.getString("aiLength", "")!!
+        set(v) { Modes.release(ctx, "aiLength"); p.edit().putString("aiLength", v).apply() }
     /** Swipe up on the bubble for these: one tap types them. */
     var quickPhrases: List<String>
         get() = p.getString("quickPhrases", "gg\nbrb\none sec\ntrade?\nlol\nty!\nomw\ngg ez")!!.lines().map { it.trim() }.filter { it.isNotEmpty() }
@@ -202,15 +206,15 @@ class Prefs(private val ctx: Context) {
         set(v) = p.edit().putBoolean("instantShakespeare", v).apply()
     /** "whisper" or "live" (streaming, types as you talk; English only). */
     var engine: String
-        get() = p.getString("engine", "whisper")!!
-        set(v) = p.edit().putString("engine", v).apply()
+        get() = Modes.over(ctx, "engine") ?: p.getString("engine", "whisper")!!
+        set(v) { Modes.release(ctx, "engine"); p.edit().putString("engine", v).apply() }
     var liveModelId: String
         get() = p.getString("liveModel", "kroko")!!
         set(v) = p.edit().putString("liveModel", v).apply()
     /** Longest message in characters, everywhere (0 = no limit). Apps can have their own (Style tab). */
     var maxChars: Int
-        get() = p.getInt("maxChars", 0)
-        set(v) = p.edit().putInt("maxChars", v).apply()
+        get() = Modes.over(ctx, "maxChars")?.toIntOrNull() ?: p.getInt("maxChars", 0)
+        set(v) { Modes.release(ctx, "maxChars"); p.edit().putInt("maxChars", v).apply() }
     /** Live engine + autotype: type the words into the text box while you talk. */
     var typeWhileTalking: Boolean
         get() = p.getBoolean("typeLive", true)

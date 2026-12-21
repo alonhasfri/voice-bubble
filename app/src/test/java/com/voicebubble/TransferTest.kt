@@ -78,3 +78,19 @@ class KeyboardLangTest {
         org.junit.Assert.assertNull(KeyboardLang.code(""))
     }
 }
+
+class ModesCommandTest {
+    @org.junit.Test fun voice() {
+        Commands.modeNames = { listOf("School Mode", "Gaming Mode") }
+        try {
+            org.junit.Assert.assertEquals(Commands.Cmd.Mode("school", true), Commands.parse("out of context, school mode"))
+            org.junit.Assert.assertEquals(Commands.Cmd.Mode("gaming", true), Commands.parse("out of context, start gaming mode"))
+            org.junit.Assert.assertEquals(Commands.Cmd.Mode("school", false), Commands.parse("out of context, stop school mode"))
+            org.junit.Assert.assertEquals(Commands.Cmd.Mode(null, false), Commands.parse("out of context, mode off"))
+            // Not a mode you have, and Royal mode keeps working.
+            org.junit.Assert.assertNotEquals(Commands.Cmd.Mode("party", true), Commands.parse("out of context, party mode"))
+            org.junit.Assert.assertEquals(Commands.Cmd.RoyalMode(null), Commands.parse("out of context, royal mode"))
+            org.junit.Assert.assertTrue(Modes.find("skool", "School Mode"))
+        } finally { Commands.modeNames = { emptyList() } }
+    }
+}

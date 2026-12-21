@@ -33,6 +33,10 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   "X not Y" without AI, `Ai.correctMisheard` with AI).
 - Language default is "keyboard" ("Same as my keyboard", `KeyboardLang.kt`: the current keyboard subtype's language;
   on Windows the input language of the target window). Resolved at the start of each dictation for every engine.
+- Modes (`Modes.kt`, `ModesActivity`, `ModeEditActivity`): saved settings that sit ON TOP of the normal ones while on
+  (overlay "modeOverlay" read by Prefs getters, Styles.get/forApp, Features.isOn; setters call `Modes.release`). Voice:
+  "<word>, school mode" / "…mode off" (`Cmd.Mode`, names via `Commands.modeNames`). Auto-on per app or time window,
+  checked at the start of each dictation. Share codes `VBM1:`.
 - Quick Settings tile starts the bubble directly (no app screen); only if Android refuses does it fall back to the
   see-through StartBubbleActivity.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's

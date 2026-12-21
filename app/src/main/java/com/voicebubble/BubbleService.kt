@@ -115,6 +115,7 @@ class BubbleService : Service() {
         running = true
         instance = this
         prefs = Prefs(this)
+        Commands.modeNames = { Modes.all(this).map { it.name } }
         appWm = getSystemService(WINDOW_SERVICE) as WindowManager
         if (view == null) {
             addBubble()
@@ -665,6 +666,12 @@ class BubbleService : Service() {
     private var offerView: TextView? = null
 
     private fun startRecording() {
+        // A mode for this app or this time of day turns itself on (or off).
+        val autoApp = AppDetector.current(this)
+        val before = Modes.activeId(this)
+        val auto = Modes.autoCheck(this, autoApp)
+        if (auto != null) { toast("${auto.icon} ${auto.name} on"); refreshLook() }
+        else if (before != null && Modes.activeId(this) == null) { toast("Mode off"); refreshLook() }
         var chosen = Models.byId(prefs.modelId)
         // Mega picks the engine for this dictation; otherwise the one you chose.
         val net = online()
@@ -1339,6 +1346,12 @@ class BubbleService : Service() {
                 })
             }
             is Commands.Cmd.Correct -> correct(cmd.what)
+            is Commands.Cmd.Mode -> {
+                val m = cmd.name?.let { Modes.find(this, it) }
+                if (cmd.on && m != null) { Modes.activate(this, m); toast("${m.icon} ${m.name} on") }
+                else { Modes.deactivate(this); toast("Mode off: your normal settings") }
+                refreshLook(); updateBubble()
+            }
             is Commands.Cmd.Unknown -> toast("Didn't get that command: \"${cmd.said.take(40)}\"")
         }
     }

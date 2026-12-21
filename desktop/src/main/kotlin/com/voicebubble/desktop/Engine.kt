@@ -315,6 +315,11 @@ object Engine {
             }
             is Commands.Cmd.Length -> { prefs.aiLength = cmd.length; toast("AI text: ${Ai.lengthName(cmd.length).lowercase()}") }
             is Commands.Cmd.Correct -> correct(cmd.what, null)
+            is Commands.Cmd.Mode -> {
+                val m = cmd.name?.let { com.voicebubble.Modes.find(ctx, it) }
+                if (cmd.on && m != null) { com.voicebubble.Modes.activate(ctx, m); toast("${m.icon} ${m.name} on") }
+                else { com.voicebubble.Modes.deactivate(ctx); toast("Mode off: your normal settings") }
+            }
             is Commands.Cmd.Unknown -> toast("Didn't get that command: \"${cmd.said.take(40)}\"")
         }
         Bubble.refresh()

@@ -39,6 +39,8 @@ object Commands {
         /** How long AI text should be from now on: "short", "medium", "long", or "" for as you said it. */
         data class Length(val length: String) : Cmd()
         object Undo : Cmd()
+        /** "school mode" / "gaming mode on" (name), "stop school mode" / "mode off" (on = false). */
+        data class Mode(val name: String?, val on: Boolean) : Cmd()
         /** "correction, author, like the author of a book": fix a misheard word in the last text. */
         data class Correct(val what: String) : Cmd()
         data class Unknown(val said: String) : Cmd()
@@ -52,6 +54,10 @@ object Commands {
         Regex("^(?:no |oops |wait )?(?:$SCRATCH)$").matches(norm(text))
 
     const val DEFAULT_WORD = "out of context"
+
+    /** Your modes' names (set by the app), so "school mode" is a command only if you have a School mode. */
+    @Volatile var modeNames: () -> List<String> = { emptyList() }
+    private val modeReserved = setOf("royal", "shakespeare", "medieval", "normal", "short", "medium", "long", "caps", "jjk", "genz")
 
     private fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}' ]+"), " ").replace(Regex("\\s+"), " ").trim()
 
@@ -182,6 +188,17 @@ object Commands {
                 if (what == "translating" || what == "translation") return Cmd.Translate(null)
                 feature(what)?.let { return Cmd.Toggle(it, on) }
             }
+        // Your modes: "school mode", "start gaming mode", "stop school mode", "mode off" / "no mode".
+        if (Regex("^(?:(?:stop|end|exit|leave|turn off|disable|cancel) (?:the )?(?:mode|modes)|(?:mode|modes) off|no (?:mode|modes))$").matches(n))
+            return Cmd.Mode(null, false)
+        Regex("^(?:(?:start|turn on|activate|enable|switch to|go to|use|go into) (?:the )?)?(.+?) mode(?: on| please)?$").find(n)?.let { m ->
+            val name = m.groupValues[1].trim()
+            if (name.isNotEmpty() && name !in modeReserved && modeNames().any { Modes.find(name, it) }) return Cmd.Mode(name, true)
+        }
+        Regex("^(?:(?:stop|end|exit|leave|turn off|disable|cancel) (?:the )?(.+?) mode|(.+?) mode off)$").find(n)?.let { m ->
+            val name = m.groupValues[1].ifEmpty { m.groupValues[2] }.trim()
+            if (name.isNotEmpty() && name !in modeReserved && modeNames().any { Modes.find(name, it) }) return Cmd.Mode(name, false)
+        }
         // "talk normally" / "stop talking like Shakespeare": persona off.
         if (Regex("^(?:(?:make|let) (?:me|it|this) )?(?:talk|speak|sound|be|write) normal(?:ly)?|^(?:go )?back to normal|" +
                 "^normal(?: mode| voice| me)?$|^stop (?:talking|sounding|speaking|writing) like|" +

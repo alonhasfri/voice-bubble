@@ -132,6 +132,9 @@ class MainActivity : Screen() {
             Tile(R.drawable.ui_star, "gold", "Bubble skin", Skins.byId(this, prefs.skin).title) { startActivity(Intent(this, SkinsActivity::class.java)) },
             Tile(R.drawable.ui_globe, "purple", "Translate", prefs.translateTo ?: "Off") { pickTranslate() },
             Tile(R.drawable.ui_type, "teal", "Language I speak", langName(prefs.lang)) { pickLanguage() },
+            Tile(R.drawable.ui_layout, "green", "Modes", Modes.active(this)?.let { "${it.icon} ${it.name} on" } ?: "${Modes.all(this).size} modes") {
+                startActivity(Intent(this, ModesActivity::class.java))
+            },
             Tile(R.drawable.ui_wand, "blue", "AI length", Ai.lengthName(prefs.aiLength).substringBefore(" (")) { pickLength() },
             Tile(R.drawable.ui_download, "green", "Speech model", model) { startActivity(Intent(this, ModelActivity::class.java)) },
             Tile(R.drawable.ui_zap, "red", "Quick phrases", "${prefs.quickPhrases.size} phrases") { editQuickPhrases() },

@@ -55,9 +55,16 @@ object Styles {
     )
 
     private fun sp(c: Context) = c.getSharedPreferences("voice", Context.MODE_PRIVATE)
-    fun get(c: Context, cat: Category): Style =
-        sp(c).getString("style_${cat.name}", null)?.let { n -> Style.values().firstOrNull { it.name == n } } ?: defaults.getValue(cat)
-    fun set(c: Context, cat: Category, s: Style) = sp(c).edit().putString("style_${cat.name}", s.name).apply()
+    fun get(c: Context, cat: Category): Style = modeStyle(c, cat)
+        ?: sp(c).getString("style_${cat.name}", null)?.let { n -> Style.values().firstOrNull { it.name == n } } ?: defaults.getValue(cat)
+    fun set(c: Context, cat: Category, s: Style) {
+        Modes.release(c, "style_${cat.name}", "style_ALL")
+        sp(c).edit().putString("style_${cat.name}", s.name).apply()
+    }
+
+    /** The active mode's writing style (it wins over styles per app too), or null. */
+    private fun modeStyle(c: Context, cat: Category): Style? =
+        (Modes.over(c, "style_${cat.name}") ?: Modes.over(c, "style_ALL"))?.let { n -> Style.values().firstOrNull { it.name == n } }
 
     // ----- styles for specific apps (override the category) -----
 
@@ -126,7 +133,7 @@ object Styles {
 
     /** The style to use in this app: its own if you set one, otherwise its category's. */
     fun forApp(c: Context, pkg: String?): Style =
-        pkg?.let { appStyles(c)[it] } ?: get(c, categoryOf(pkg))
+        modeStyle(c, categoryOf(pkg)) ?: pkg?.let { appStyles(c)[it] } ?: get(c, categoryOf(pkg))
 
     /** Examples shown on the Styles screen (each style is applied to these live). */
     val samples = mapOf(

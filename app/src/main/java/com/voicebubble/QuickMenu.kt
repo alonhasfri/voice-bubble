@@ -156,6 +156,17 @@ class QuickMenu(
         toggle("AI fixes mistakes", prefs.aiFix) { prefs.aiFix = it }
     }
 
+    private fun modes() {
+        val all = Modes.all(c)
+        if (all.isEmpty()) return
+        title("Mode")
+        choices(listOf<Pair<String?, String>>(null to "Off") + all.map { it.id to "${it.icon} ${it.name}" }, Modes.activeId(c)) { id ->
+            val m = Modes.byId(c, id)
+            if (m == null) Modes.deactivate(c) else Modes.activate(c, m)
+            changed(m?.let { "${it.icon} ${it.name} on" } ?: "Mode off")
+        }
+    }
+
     private fun speech() {
         val whisper = Models.shown().filter { Models.isDownloaded(c, it) }
         val live = Live.models.filter { Live.isDownloaded(c, it) }
@@ -192,6 +203,7 @@ class QuickMenu(
     }
 
     private fun writing() {
+        modes()
         title("Writing helpers")
         feature(Feature.COMMANDS, "Voice commands (new line, comma…)")
         feature(Feature.EMOJI)
