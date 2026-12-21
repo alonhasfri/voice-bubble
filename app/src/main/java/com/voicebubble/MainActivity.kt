@@ -63,8 +63,11 @@ class MainActivity : Screen() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) = render()
 
     override fun render() {
+        // A section opened from elsewhere (Style tab, Settings, "See all"): just that part, with a back arrow.
+        intent.getStringExtra("section")?.let { renderSection(it); return }
+
         val page = Ui.page(this)
-        page.addView(Ui.header(this, "Voice Bubble", gear = true, sub = "Speak in any app. Free and on your phone."))
+        page.addView(Ui.header(this, "Voice Bubble", gear = true, sub = "Your voice, everywhere."))
 
         update?.let { r -> page.addView(updateCard(r), Ui.lp(this, 16)) }
         page.addView(hero(), Ui.lp(this, 16))
@@ -101,72 +104,134 @@ class MainActivity : Screen() {
             }, Ui.lp(this, 14))
         }
 
-        // One short page at a time instead of one long scroll.
-        page.addView(Ui.segmented(this, listOf("Main", "Writing", "Options", "Activity"), homeTab) { i -> homeTab = i; render() }, Ui.lp(this, 16))
-        when (homeTab) {
-            0 -> {
-                page.addView(tiles(), Ui.lp(this, 14))
-                page.addView(Ui.sectionTitle(this, "Try it"))
-                page.addView(tryCard())
-            }
-            1 -> {
-                page.addView(Ui.sectionTitle(this, "Writing helpers"))
-                page.addView(helpers())
-                page.addView(commandsCard(), Ui.lp(this, 12))
-            }
-            2 -> {
-                page.addView(Ui.sectionTitle(this, "Options"))
-                page.addView(quickSettings())
-                page.addView(Ui.note(this, "Everything else is under the gear at the top. Tip: swipe down on the bubble for the quick menu.")
-                    .apply { setPaddingRelative(dp(6), dp(12), dp(6), 0) })
-            }
-            else -> {
-                page.addView(Ui.sectionTitle(this, "Your numbers"))
-                page.addView(statsRow())
-                page.addView(Ui.sectionTitle(this, "Recent"))
-                page.addView(recent())
-            }
-        }
+        // Quick actions: the few things you use most (you choose which).
+        page.addView(titleRow("Quick actions", "Customize") { customizeQuick() }, Ui.lp(this, 22))
+        page.addView(tiles(quickKeys()), Ui.lp(this, 10))
+        page.addView(Ui.secondary(this, "All features", R.drawable.ui_layout) {
+            startActivity(Intent(this, MainActivity::class.java).putExtra("section", "all"))
+        }, Ui.lp(this, 12))
+
+        // Your activity, short.
+        page.addView(titleRow("Your activity", "See all") {
+            startActivity(Intent(this, MainActivity::class.java).putExtra("section", "activity"))
+        }, Ui.lp(this, 22))
+        page.addView(activityCard(), Ui.lp(this, 10))
 
         Ui.tabScreen(this, page, "home")
         updateStatusLine()
     }
 
+    /** One part of the old Home on its own screen. */
+    private fun renderSection(which: String) {
+        val page = Ui.page(this)
+        when (which) {
+            "writing" -> {
+                page.addView(Ui.backHeader(this, "Writing helpers"))
+                page.addView(helpers(), Ui.lp(this, 16))
+                page.addView(commandsCard(), Ui.lp(this, 12))
+            }
+            "options" -> {
+                page.addView(Ui.backHeader(this, "Speech and bubble"))
+                page.addView(quickSettings(), Ui.lp(this, 16))
+            }
+            "activity" -> {
+                page.addView(Ui.backHeader(this, "Your activity"))
+                page.addView(Ui.sectionTitle(this, "Your numbers"))
+                page.addView(statsRow())
+                page.addView(Ui.sectionTitle(this, "Recent"))
+                page.addView(recent())
+                page.addView(Ui.sectionTitle(this, "Try it"))
+                page.addView(tryCard())
+            }
+            else -> {
+                page.addView(Ui.backHeader(this, "All features"))
+                page.addView(tiles(allTiles().map { it.key }), Ui.lp(this, 16))
+            }
+        }
+        Ui.plainScreen(this, page)
+    }
+
+    /** A section title with a small link on the right ("Customize", "See all"). */
+    private fun titleRow(title: String, link: String, onLink: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPaddingRelative(dp(4), 0, dp(4), 0)
+        addView(Ui.text(this@MainActivity, title, 18f, p.ink), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        addView(Ui.text(this@MainActivity, link, 14f, p.accentInk).apply {
+            setPaddingRelative(dp(10), dp(10), dp(4), dp(10)); isClickable = true; Ui.ripple(this@MainActivity, this)
+            setOnClickListener { onLink() }
+        })
+    }
+
+    /** Words today and your last dictation. */
+    private fun activityCard(): View = Ui.paddedCard(this).apply {
+        val head = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(Ui.text(this@MainActivity, "${Stats.todayWords(this@MainActivity)} words today", 17f, p.ink), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        head.addView(Ui.text(this@MainActivity, "🔥 ${Stats.streak(this@MainActivity)}", 15f, p.muted))
+        addView(head)
+        val last = Stats.history(this@MainActivity).firstOrNull()
+        addView(Ui.note(this@MainActivity, last?.let { "Last: \u201c${it.text.take(90)}\u201d" } ?: "Your dictations show up here.")
+            .apply { setPaddingRelative(0, dp(6), 0, 0); maxLines = 2 })
+        isClickable = true; Ui.ripple(this@MainActivity, this)
+        setOnClickListener { startActivity(Intent(this@MainActivity, MainActivity::class.java).putExtra("section", "activity")) }
+    }
+
+    private fun quickKeys(): List<String> = getSharedPreferences("voice", MODE_PRIVATE).getString("quickTiles", null)
+        ?.split(',')?.filter { k -> allTiles().any { it.key == k } }?.takeIf { it.isNotEmpty() }
+        ?: listOf("talk", "translate", "phrases", "commands")
+
+    private fun customizeQuick() {
+        val all = allTiles()
+        val cur = quickKeys()
+        val checked = all.map { it.key in cur }.toBooleanArray()
+        Ui.dialog(this).setTitle("Quick actions (up to 6)").setMultiChoiceItems(all.map { it.title }.toTypedArray(), checked) { _, i, c -> checked[i] = c }
+            .setPositiveButton("Save") { _, _ ->
+                val keys = all.filterIndexed { i, _ -> checked[i] }.map { it.key }.take(6)
+                getSharedPreferences("voice", MODE_PRIVATE).edit().putString("quickTiles", keys.joinToString(",").ifEmpty { null }).apply()
+                render()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
     // ----- floating microphone -----
 
-    /** The things you use most, as big tiles (two to a row). */
-    private fun tiles(): View {
+    /** Every feature, as a tile (Home shows the ones you picked; "All features" shows them all). */
+    private fun allTiles(): List<Tile> {
         val prefs = Prefs(this)
-        val model = Mega.engineName(this)
-        val items = listOf(
-            Tile(R.drawable.ui_user, "orange", "Talk like", prefs.persona ?: "Normal") { pickPersona() },
-            Tile(R.drawable.ui_star, "gold", "Bubble skin", Skins.byId(this, prefs.skin).title) { startActivity(Intent(this, SkinsActivity::class.java)) },
-            Tile(R.drawable.ui_globe, "purple", "Translate", prefs.translateTo ?: "Off") { pickTranslate() },
-            Tile(R.drawable.ui_type, "teal", "Language I speak", langName(prefs.lang)) { pickLanguage() },
-            Tile(R.drawable.ui_layout, "green", "Modes", Modes.active(this)?.let { "${it.icon} ${it.name} on" } ?: "${Modes.all(this).size} modes") {
+        return listOf(
+            Tile("talk", R.drawable.ui_user, "orange", "Talk like", prefs.persona ?: "Normal") { pickPersona() },
+            Tile("translate", R.drawable.ui_globe, "purple", "Translate", prefs.translateTo ?: "Off") { pickTranslate() },
+            Tile("phrases", R.drawable.ui_zap, "red", "Quick phrases", "${prefs.quickPhrases.size} phrases") { editQuickPhrases() },
+            Tile("commands", R.drawable.ui_help, "blue", "Commands", "What can I say?") { startActivity(Intent(this, CommandsActivity::class.java)) },
+            Tile("explore", R.drawable.ui_search, "purple", "Explore", "Create commands, community") { startActivity(Intent(this, ExploreActivity::class.java)) },
+            Tile("modes", R.drawable.ui_layout, "green", "Modes", Modes.active(this)?.let { "${it.icon} ${it.name} on" } ?: "${Modes.all(this).size} modes") {
                 startActivity(Intent(this, ModesActivity::class.java))
             },
-            Tile(R.drawable.ui_help, "blue", "Commands", "What can I say?") {
-                startActivity(Intent(this, CommandsActivity::class.java))
+            Tile("lang", R.drawable.ui_type, "teal", "Language I speak", langName(prefs.lang)) { pickLanguage() },
+            Tile("skin", R.drawable.ui_star, "gold", "Bubble skin", Skins.byId(this, prefs.skin).title) { startActivity(Intent(this, SkinsActivity::class.java)) },
+            Tile("model", R.drawable.ui_download, "green", "Speech model", Mega.engineName(this)) { startActivity(Intent(this, ModelActivity::class.java)) },
+            Tile("length", R.drawable.ui_wand, "blue", "AI length", Ai.lengthName(prefs.aiLength).substringBefore(" (")) { pickLength() },
+            Tile("notes", R.drawable.ui_mic, "purple", "Recording to text", "Voice notes, 1 hour+") { startActivity(Intent(this, VoiceNoteActivity::class.java)) },
+            Tile("history", R.drawable.ui_book, "teal", "History", "Search everything") { startActivity(Intent(this, HistoryActivity::class.java)) },
+            Tile("writing", R.drawable.ui_edit, "orange", "Writing helpers", "Emoji, fillers, numbers…") {
+                startActivity(Intent(this, MainActivity::class.java).putExtra("section", "writing"))
             },
-            Tile(R.drawable.ui_search, "purple", "Explore", "Create commands, community") {
-                startActivity(Intent(this, ExploreActivity::class.java))
+            Tile("options", R.drawable.ui_gear, "gray", "Speech and bubble", "Only while typing, caps…") {
+                startActivity(Intent(this, MainActivity::class.java).putExtra("section", "options"))
             },
-            Tile(R.drawable.ui_wand, "blue", "AI length", Ai.lengthName(prefs.aiLength).substringBefore(" (")) { pickLength() },
-            Tile(R.drawable.ui_download, "green", "Speech model", model) { startActivity(Intent(this, ModelActivity::class.java)) },
-            Tile(R.drawable.ui_zap, "red", "Quick phrases", "${prefs.quickPhrases.size} phrases") { editQuickPhrases() },
-            Tile(R.drawable.ui_mic, "purple", "Recording to text", "Voice notes, 1 hour+") { startActivity(Intent(this, VoiceNoteActivity::class.java)) },
-            Tile(R.drawable.ui_book, "teal", "History", "Search everything") { startActivity(Intent(this, HistoryActivity::class.java)) },
         )
+    }
+
+    private fun tiles(keys: List<String>): View {
+        val all = allTiles()
+        val items = keys.mapNotNull { k -> all.firstOrNull { it.key == k } }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         items.chunked(2).forEachIndexed { r, pair ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEachIndexed { i, t ->
                 val card = Ui.card(this).apply {
                     setPaddingRelative(dp(14), dp(14), dp(14), dp(14))
-                    minimumHeight = dp(104)
-                    addView(Ui.tile(this@MainActivity, t.icon, t.tone, 34, 19))
-                    addView(Ui.text(this@MainActivity, t.title, 15f, p.ink).apply { setPaddingRelative(0, dp(10), 0, 0); maxLines = 1 })
+                    minimumHeight = dp(112)
+                    addView(Ui.tile(this@MainActivity, t.icon, t.tone, 36, 20))
+                    addView(Ui.text(this@MainActivity, t.title, 16f, p.ink).apply { setPaddingRelative(0, dp(12), 0, 0); maxLines = 1 })
                     addView(Ui.text(this@MainActivity, t.value, 13f, p.muted, bold = false).apply {
                         maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPaddingRelative(0, dp(2), 0, 0)
                     })
@@ -193,7 +258,7 @@ class MainActivity : Screen() {
         }.setNegativeButton("Cancel", null).show()
     }
 
-    private class Tile(val icon: Int, val tone: String, val title: String, val value: String, val open: () -> Unit)
+    private class Tile(val key: String, val icon: Int, val tone: String, val title: String, val value: String, val open: () -> Unit)
 
     private fun pickTranslate() {
         val langs = listOf(null, "English", "Hebrew", "Spanish", "French", "German", "Arabic", "Russian", "Portuguese", "Italian", "Japanese")
@@ -227,14 +292,14 @@ class MainActivity : Screen() {
             orientation = LinearLayout.VERTICAL
             setPaddingRelative(dp(20), dp(20), dp(20), dp(20))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                if (on) intArrayOf(0xFF3A5BD9.toInt(), 0xFF6A3FD9.toInt()) else intArrayOf(0xFF2A3048.toInt(), 0xFF3A4157.toInt())
-            ).apply { cornerRadius = dp(22).toFloat() }
+                if (on) intArrayOf(0xFF3B2F8F.toInt(), 0xFF5B47D6.toInt()) else intArrayOf(0xFF242940.toInt(), 0xFF2E3450.toInt())
+            ).apply { cornerRadius = dp(24).toFloat() }
             clipToOutline = true
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(Ui.text(this, "Floating microphone", 14f, 0xCCFFFFFF.toInt()))
-        col.addView(Ui.text(this, if (on) "On" else "Off", 30f, 0xFFFFFFFF.toInt()))
+        col.addView(Ui.text(this, "Floating microphone", 20f, 0xFFFFFFFF.toInt()))
+        col.addView(Ui.text(this, if (on) "On · ready to type anywhere" else "Off", 14f, 0xE6FFFFFF.toInt()).apply { setPaddingRelative(0, dp(2), 0, 0) })
         statusLine = Ui.text(this, "", 13f, 0xE6FFFFFF.toInt(), bold = false).apply { setPaddingRelative(0, dp(2), 0, 0) }
         col.addView(statusLine)
         top.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
@@ -243,25 +308,25 @@ class MainActivity : Screen() {
         val knob = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (on) 0xFFFFFFFF.toInt() else 0x33FFFFFF)
+                setColor(if (on) 0xFFFFFFFF.toInt() else 0x22FFFFFF)
                 setStroke(dp(2), 0x66FFFFFF)
             }
-            addView(Ui.icon(this@MainActivity, R.drawable.ui_mic, if (on) 0xFF3A5BD9.toInt() else 0xFFFFFFFF.toInt()),
-                FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
+            addView(Ui.icon(this@MainActivity, R.drawable.ui_mic, if (on) 0xFF7564F5.toInt() else 0xFFFFFFFF.toInt()),
+                FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
             isClickable = true; isFocusable = true
             contentDescription = if (on) "Turn the floating microphone off" else "Turn the floating microphone on"
             Ui.ripple(this@MainActivity, this); clipToOutline = true
             setOnClickListener { toggleBubble() }
         }
-        top.addView(knob, LinearLayout.LayoutParams(dp(76), dp(76)))
+        top.addView(knob, LinearLayout.LayoutParams(dp(64), dp(64)))
         card.addView(top)
 
-        card.addView(Ui.button(this, if (on) "Turn off" else if (ready) "Turn on" else "Finish setup to turn on",
-            if (on) R.drawable.ui_x else R.drawable.ui_play,
-            if (on) 0x33FFFFFF else 0xFFFFFFFF.toInt(), if (on) 0xFFFFFFFF.toInt() else 0xFF2B47B8.toInt(), heightDp = 46) { toggleBubble() },
-            Ui.lp(this, 16))
-        card.addView(Ui.text(this, "Tap to talk · tap again to finish · tap while it writes to cancel · hold to cancel · drag to move",
-            12f, 0xBFFFFFFF.toInt(), bold = false).apply { setPaddingRelative(0, dp(10), 0, 0); gravity = Gravity.CENTER })
+        card.addView(Ui.button(this, if (on) "Turn off" else if (ready) "Start voice typing" else "Finish setup to start",
+            if (on) R.drawable.ui_x else R.drawable.ui_mic,
+            if (on) 0x26FFFFFF else 0xFF7564F5.toInt(), 0xFFFFFFFF.toInt(), heightDp = 50) { toggleBubble() },
+            Ui.lp(this, 18))
+        card.addView(Ui.text(this, "Tap the bubble to talk · tap again to finish · hold to cancel",
+            13f, 0xCCFFFFFF.toInt(), bold = false).apply { setPaddingRelative(0, dp(10), 0, 0); gravity = Gravity.CENTER })
         return card
     }
 

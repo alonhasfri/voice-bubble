@@ -13,6 +13,15 @@ class SettingsActivity : Screen() {
         page.addView(Ui.backHeader(this, "Settings"))
 
         // Bubble
+        page.addView(Ui.sectionTitle(this, "Speech"))
+        page.addView(Ui.group(this, listOf(
+            Ui.row(this, R.drawable.ui_cpu, "purple", "Speech engine", value = Mega.engineName(this)) {
+                startActivity(android.content.Intent(this, ModelActivity::class.java))
+            },
+            Ui.row(this, R.drawable.ui_mic, "blue", "Speech and bubble options", sub = "Only while typing, caps lock, length limit, live text…") {
+                startActivity(android.content.Intent(this, MainActivity::class.java).putExtra("section", "options"))
+            },
+        )))
         page.addView(Ui.sectionTitle(this, "Floating microphone"))
         page.addView(Ui.group(this, listOf(
             Ui.row(this, R.drawable.ui_star, "gold", "Bubble skin", value = Skins.byId(this, prefs.skin).title,

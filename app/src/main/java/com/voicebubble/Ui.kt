@@ -56,15 +56,15 @@ object Ui {
     }
 
     fun pal(ctx: Context): Pal = if (isDark(ctx)) Pal(
-        bg = c(0xFF0F1220), card = c(0xFF1A1F33), border = c(0xFF2A3048), ink = c(0xFFEEF1FA),
-        muted = c(0xFFA3ABC2), accent = c(0xFF3A5BD9), accentInk = c(0xFFA9BBFF), accentSoft = c(0xFF263266),
-        track = c(0xFF2A3048), divider = c(0xFF262C42), danger = c(0xFFFF9DA2), good = c(0xFF7FD9A6),
-        field = c(0xFF141829), hint = c(0xFF6E7690),
+        bg = c(0xFF10121C), card = c(0xFF1B1F32), border = c(0xFF242940), ink = c(0xFFF5F5FA),
+        muted = c(0xFFA9AEC2), accent = c(0xFF7564F5), accentInk = c(0xFFB9AFFF), accentSoft = c(0xFF2C2763),
+        track = c(0xFF242940), divider = c(0xFF22263A), danger = c(0xFFFF9DA2), good = c(0xFF7FD9A6),
+        field = c(0xFF151827), hint = c(0xFF73798E),
     ) else Pal(
-        bg = c(0xFFF4F6FB), card = c(0xFFFFFFFF), border = c(0xFFE3E7F1), ink = c(0xFF141A2E),
-        muted = c(0xFF5B6378), accent = c(0xFF3A5BD9), accentInk = c(0xFF2B47B8), accentSoft = c(0xFFE3E9FF),
-        track = c(0xFFE6EAF5), divider = c(0xFFEEF0F6), danger = c(0xFFA8262C), good = c(0xFF17663A),
-        field = c(0xFFF4F6FB), hint = c(0xFF8A92A8),
+        bg = c(0xFFF6F5F1), card = c(0xFFFFFFFF), border = c(0xFFE6E4EE), ink = c(0xFF151626),
+        muted = c(0xFF5C6077), accent = c(0xFF6252E8), accentInk = c(0xFF4A3BC8), accentSoft = c(0xFFEAE7FF),
+        track = c(0xFFEDEBF3), divider = c(0xFFF0EEF4), danger = c(0xFFA8262C), good = c(0xFF17663A),
+        field = c(0xFFF6F5F1), hint = c(0xFF8A8DA3),
     )
 
     /** Icon-tile colours (background, icon) for a named tone. */
@@ -127,10 +127,10 @@ object Ui {
         setPaddingRelative(dp(ctx, 20), dp(ctx, 20), dp(ctx, 20), dp(ctx, 40))
     }
 
-    fun tile(ctx: Context, res: Int, toneName: String, boxDp: Int = 34, iconDp: Int = 19): FrameLayout {
+    fun tile(ctx: Context, res: Int, toneName: String, boxDp: Int = 36, iconDp: Int = 20): FrameLayout {
         val (bg, ink) = tone(ctx, toneName)
         return FrameLayout(ctx).apply {
-            background = rounded(bg, dp(ctx, 10).toFloat())
+            background = rounded(bg, dp(ctx, 12).toFloat())
             addView(icon(ctx, res, ink), FrameLayout.LayoutParams(dp(ctx, iconDp), dp(ctx, iconDp), Gravity.CENTER))
             layoutParams = LinearLayout.LayoutParams(dp(ctx, boxDp), dp(ctx, boxDp))
         }
@@ -160,7 +160,7 @@ object Ui {
             val col = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 setPaddingRelative(dp(ctx, 14), 0, dp(ctx, 10), 0)
-                addView(text(ctx, label, 15f, if (danger) p.danger else p.ink))
+                addView(text(ctx, label, 16f, if (danger) p.danger else p.ink))
                 if (!sub.isNullOrEmpty()) addView(subLine(ctx, sub))
             }
             addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -198,7 +198,7 @@ object Ui {
             val col = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 setPaddingRelative(dp(ctx, 14), 0, dp(ctx, 10), 0)
-                addView(text(ctx, label, 15f, p.ink))
+                addView(text(ctx, label, 16f, p.ink))
                 if (!sub.isNullOrEmpty()) addView(subLine(ctx, sub))
             }
             addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -278,7 +278,7 @@ object Ui {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         val col = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(a, title, 28f, pal(a).ink))
+            addView(text(a, title, 26f, pal(a).ink))
             if (sub != null) addView(text(a, sub, 14f, pal(a).muted, bold = false).apply { setPaddingRelative(0, dp(a, 2), 0, 0) })
         }
         addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))

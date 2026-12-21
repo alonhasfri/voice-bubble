@@ -164,7 +164,7 @@ object MainWindow {
     private fun hero(): V {
         val on = App.showBubble
         val card = Col(Insets(20, 20, 20, 20), radius = 22,
-            gradient = if (on) Color(0x3A5BD9) to Color(0x6A3FD9) else Color(0x2A3048) to Color(0x3A4157))
+            gradient = if (on) Color(0x3B2F8F) to Color(0x5B47D6) else Color(0x242940) to Color(0x2E3450))
         val topRow = Row(gap = 12)
         val col = Col(gap = 2)
         col.add(Txt("Floating microphone", 14f, Color(255, 255, 255, 204), true))

@@ -69,6 +69,12 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   swipe down, swipe up, a character), Back / Skip / Continue, progress in "tutStep"/"tutDone", a coach-mark next to the
   real bubble (`BubbleService.showTip`), detection via cmdUse counts and quickMenuAt/quickPhrasesAt. Card on Home until
   done; Settings → "Take the tour again".
+- Home (redesign from a design review): header "Your voice, everywhere", hero card with one action ("Start voice
+  typing", purple #7564F5), "Quick actions" = 4–6 tiles you choose (Customize, keys in "quickTiles", default talk /
+  translate / phrases / commands), "All features" button, short "Your activity" card. The old Main/Writing/Options/
+  Activity tabs are sections opened with MainActivity extra "section" = writing | options | activity | all, linked from
+  the Style tab, Settings and "See all". Palette (Ui.pal + desktop Theme): dark bg #10121C, cards #1B1F32, accent
+  #7564F5; light bg warm #F6F5F1. Tiles 36dp / icon 20dp / radius 12, row titles 16sp.
 - Quick Settings tile starts the bubble directly (no app screen); only if Android refuses does it fall back to the
   see-through StartBubbleActivity.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's

@@ -101,6 +101,19 @@ class StylesActivity : Screen() {
         page.addView(Ui.note(this, "Styles are made for English. In other languages only the caps and punctuation change.")
             .apply { gravity = Gravity.CENTER; setPaddingRelative(0, dp(16), 0, 0) })
 
+        // Everything about how your words come out, in one place.
+        page.addView(Ui.sectionTitle(this, "Voice and writing"))
+        page.addView(Ui.group(this, listOf(
+            Ui.row(this, R.drawable.ui_user, "orange", "Talk like", value = Prefs(this).persona ?: "Off", sub = "Characters, Royal English, strength") {
+                startActivity(android.content.Intent(this, MainActivity::class.java).putExtra("section", "writing"))
+            },
+            Ui.row(this, R.drawable.ui_edit, "purple", "Writing helpers", sub = "Emoji, filler remover, numbers, translation, AI length") {
+                startActivity(android.content.Intent(this, MainActivity::class.java).putExtra("section", "writing"))
+            },
+            Ui.row(this, R.drawable.ui_layout, "green", "Modes", value = Modes.active(this)?.let { "${it.icon} on" }, sub = "School, Gaming… several settings at once") {
+                startActivity(android.content.Intent(this, ModesActivity::class.java))
+            },
+        )))
         Ui.tabScreen(this, page, "style")
     }
 

@@ -15,16 +15,16 @@ object Theme {
     private fun c(hex: Long) = Color(hex.toInt(), true)
 
     private val darkPal = Pal(
-        bg = c(0xFF0F1220), card = c(0xFF1A1F33), border = c(0xFF2A3048), ink = c(0xFFEEF1FA),
-        muted = c(0xFFA3ABC2), accent = c(0xFF3A5BD9), accentInk = c(0xFFA9BBFF), accentSoft = c(0xFF263266),
-        track = c(0xFF2A3048), divider = c(0xFF262C42), danger = c(0xFFFF9DA2), good = c(0xFF7FD9A6),
-        field = c(0xFF141829), hint = c(0xFF6E7690),
+        bg = c(0xFF10121C), card = c(0xFF1B1F32), border = c(0xFF242940), ink = c(0xFFF5F5FA),
+        muted = c(0xFFA9AEC2), accent = c(0xFF7564F5), accentInk = c(0xFFB9AFFF), accentSoft = c(0xFF2C2763),
+        track = c(0xFF242940), divider = c(0xFF22263A), danger = c(0xFFFF9DA2), good = c(0xFF7FD9A6),
+        field = c(0xFF151827), hint = c(0xFF73798E),
     )
     private val lightPal = Pal(
-        bg = c(0xFFF4F6FB), card = c(0xFFFFFFFF), border = c(0xFFE3E7F1), ink = c(0xFF141A2E),
-        muted = c(0xFF5B6378), accent = c(0xFF3A5BD9), accentInk = c(0xFF2B47B8), accentSoft = c(0xFFE3E9FF),
-        track = c(0xFFE6EAF5), divider = c(0xFFEEF0F6), danger = c(0xFFA8262C), good = c(0xFF17663A),
-        field = c(0xFFF4F6FB), hint = c(0xFF8A92A8),
+        bg = c(0xFFF6F5F1), card = c(0xFFFFFFFF), border = c(0xFFE6E4EE), ink = c(0xFF151626),
+        muted = c(0xFF5C6077), accent = c(0xFF6252E8), accentInk = c(0xFF4A3BC8), accentSoft = c(0xFFEAE7FF),
+        track = c(0xFFEDEBF3), divider = c(0xFFF0EEF4), danger = c(0xFFA8262C), good = c(0xFF17663A),
+        field = c(0xFFF6F5F1), hint = c(0xFF8A8DA3),
     )
 
     /** "system", "light" or "dark" (the same setting as on the phone). */

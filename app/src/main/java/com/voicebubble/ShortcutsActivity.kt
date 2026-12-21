@@ -8,8 +8,19 @@ class ShortcutsActivity : Screen() {
 
     override fun render() {
         val page = Ui.page(this)
-        page.addView(Ui.header(this, "Shortcuts", gear = true, sub = "Say the short version, get the long one"))
-        page.addView(Ui.primary(this, "New shortcut", R.drawable.ui_plus) { edit(null) }, Ui.lp(this, 16))
+        page.addView(Ui.header(this, "Shortcuts", gear = true, sub = "Phrases, callouts and your own commands"))
+        // Voice commands live here too: yours, and what you can say.
+        page.addView(Ui.group(this, listOf(
+            Ui.row(this, R.drawable.ui_zap, "gold", "My commands", value = "${CustomCommands.all(this).size}",
+                sub = "\"If I say this → do this\". Create, share, find more in the community") {
+                startActivity(android.content.Intent(this, ExploreActivity::class.java))
+            },
+            Ui.row(this, R.drawable.ui_help, "blue", "What can I say?", sub = "Every voice command, with examples") {
+                startActivity(android.content.Intent(this, CommandsActivity::class.java))
+            },
+        )), Ui.lp(this, 16))
+        page.addView(Ui.sectionTitle(this, "Shortcuts and callouts"))
+        page.addView(Ui.primary(this, "New shortcut", R.drawable.ui_plus) { edit(null) })
 
         val all = Words.shortcuts(this)
         if (all.isEmpty()) {
