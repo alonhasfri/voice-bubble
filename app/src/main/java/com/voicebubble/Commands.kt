@@ -41,6 +41,12 @@ object Commands {
         object Undo : Cmd()
         /** "what can I say?": the command library. */
         object Help : Cmd()
+        /** Conversation Memory: "remember that my exam is Monday". */
+        data class Remember(val fact: String) : Cmd()
+        /** "forget what I told you" (last fact) / "forget this chat" / "forget everything". */
+        data class Forget(val scope: String) : Cmd()
+        /** "what did I say about the trade?" */
+        data class Recall(val topic: String) : Cmd()
         /** One of your own commands (Explore → Create a command). */
         data class Custom(val phrase: String) : Cmd()
         /** "school mode" / "gaming mode on" (name), "stop school mode" / "mode off" (on = false). */
@@ -260,6 +266,16 @@ object Commands {
             return Cmd.Reply("A funny reply")
         if (Regex("^(?:respond|reply|answer) (?:professionally|formally|politely)|^(?:make|write|give me) (?:a |me a )?(?:professional|formal|polite) (?:response|reply|answer)").containsMatchIn(n))
             return Cmd.Reply("A professional, polite reply")
+        // Conversation Memory.
+        Regex("^remember (?:that )?(.+)$").find(n)?.let {
+            return Cmd.Remember(rest.replace(Regex("^(?i)remember\\s+(?:that\\s+)?"), "").trim().trimEnd('.'))
+        }
+        if (Regex("^forget (?:this|the) (?:chat|conversation)$|^clear (?:the |this )?(?:chat )?memory$").matches(n)) return Cmd.Forget("chat")
+        if (Regex("^forget everything(?: you remember)?$").matches(n)) return Cmd.Forget("all")
+        if (Regex("^forget (?:what i (?:just )?told you|the last (?:thing|memory|fact)|that fact)$").matches(n)) return Cmd.Forget("fact")
+        Regex("^what (?:did|have) i (?:say|said|tell|told)(?: you| them| him| her)?(?: earlier| before)?(?: about (.+))?$").find(n)?.let {
+            return Cmd.Recall(it.groupValues[1].trim())
+        }
         // "what can I say" / "help" / "commands": the command library.
         if (Regex("^(?:what can i say|what can you do|help|commands|show (?:me )?(?:the )?commands|list (?:the )?commands)$").matches(n)) return Cmd.Help
         if (n.startsWith("reply") || n.startsWith("answer")) {

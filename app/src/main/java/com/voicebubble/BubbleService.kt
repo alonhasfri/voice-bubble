@@ -144,6 +144,10 @@ class BubbleService : Service() {
         prefs = Prefs(this)
         Commands.modeNames = { Modes.all(this).map { it.name } }
         Commands.customPhrases = { CustomCommands.all(this).map { it.phrase } }
+        // Screen off: forget the chats in memory (short-term memory is for the conversation you're in).
+        if (screenOff == null) screenOff = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: Intent) { Memory.clearChats() }
+        }.also { registerReceiver(it, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         appWm = getSystemService(WINDOW_SERVICE) as WindowManager
         if (view == null) {
             addBubble()
@@ -662,6 +666,8 @@ class BubbleService : Service() {
         /** Which engine this dictation used (for Mega's learning), and when you tapped stop. */
         var engineUsed = ""
         var stoppedAt = 0L
+        /** The chat's name (for Conversation Memory), when memory is on. */
+        var chatTitle: String? = null
         /** This recording sounded noisy (Smart Mega). */
         var noisy = false
         var micWarned = false
@@ -684,6 +690,7 @@ class BubbleService : Service() {
 
     /** Listening right now (our own recorder, or Google's). */
     private var googleOn = false
+    private var screenOff: android.content.BroadcastReceiver? = null
     private var quietTipAt = 0L
     private var googleLevel = 0f
     private var googleStart = 0L
@@ -799,6 +806,7 @@ class BubbleService : Service() {
             s.whisperFinal = s.live == null || prefs.liveFinalWhisper
         }
         s.limit = Limit.forApp(this, app)
+        if (Memory.isOn(this)) s.chatTitle = runCatching { InsertService.instance?.chatTitle() }.getOrNull()
         s.engineUsed = when { s.deepgram != null -> "deepgram"; s.cloud -> "cloud"; s.parakeet -> "parakeet"; s.live != null -> "live"; else -> "whisper" }
         try {
             recorder.onMaxReached = { main.post { if (recorder.isRecording) finishRecording() } }
@@ -1143,6 +1151,7 @@ class BubbleService : Service() {
                 text.isNullOrEmpty() -> toast("Didn't catch any words")
                 else -> {
                     deliverFinal(s, text!!)
+                    Memory.noteDictation(this, s.app, s.chatTitle, text!!)
                     Mega.used(this, s.engineUsed, s.noisy)
                     Stats.record(this, text!!, seconds, s.app)
                 }
@@ -1448,6 +1457,17 @@ class BubbleService : Service() {
             is Commands.Cmd.Correct -> { Mega.corrected(this); correct(cmd.what) }
             Commands.Cmd.Help -> showSummary(CommandLibrary.quickHelp(this))
             is Commands.Cmd.Custom -> CustomCommands.find(this, cmd.phrase)?.let { runCustom(it, null, null) }
+            is Commands.Cmd.Remember -> {
+                if (!Memory.isOn(this)) toast("Turn on Conversation Memory first (Settings → Memory & privacy)")
+                else if (cmd.fact.isBlank()) toast("Say what to remember")
+                else { Memory.remember(this, cmd.fact); toast("I'll remember: ${cmd.fact.take(60)}") }
+            }
+            is Commands.Cmd.Forget -> when (cmd.scope) {
+                "chat" -> { val app = AppDetector.current(this); Memory.forgetChat(app, runCatching { InsertService.instance?.chatTitle() }.getOrNull()); toast("Forgot this chat") }
+                "all" -> { Memory.forgetAll(this); toast("Forgot everything") }
+                else -> toast(Memory.forgetLastFact(this)?.let { "Forgot: ${it.take(60)}" } ?: "Nothing to forget")
+            }
+            is Commands.Cmd.Recall -> recall(cmd.topic)
             is Commands.Cmd.Mode -> {
                 val m = cmd.name?.let { Modes.find(this, it) }
                 if (cmd.on && m != null) { Modes.activate(this, m); toast("${m.icon} ${m.name} on") }
@@ -1501,6 +1521,31 @@ class BubbleService : Service() {
         pending?.let { deliver(it, limit) }
         refreshLook(); updateBubble()
         toast("✓ ${cmd.phrase}")
+    }
+
+    /** "what did I say about …": from your own dictations in this chat (Conversation Memory). */
+    private fun recall(topic: String) {
+        if (!Memory.isOn(this)) { toast("Turn on Conversation Memory first (Settings → Memory & privacy)"); return }
+        val app = AppDetector.current(this)
+        val title = runCatching { InsertService.instance?.chatTitle() }.getOrNull()
+        val mine = Memory.mine(this, app, title)
+        if (mine.isEmpty()) { toast("Nothing remembered in this chat yet"); return }
+        if (!Ai.hasKey(this)) {
+            val words = topic.lowercase().split(Regex("\\s+")).filter { it.length > 2 }
+            val hits = mine.filter { m -> words.isEmpty() || words.any { m.lowercase().contains(it) } }
+            showSummary(if (hits.isEmpty()) "Nothing about \"$topic\" in this chat." else hits.joinToString("\n\n") { "• $it" })
+            return
+        }
+        aiJob({ Ai.recall(this, mine, topic) }) { out -> showSummary(out) }
+    }
+
+    /** What Conversation Memory knows for this chat, added to AI requests ("" when off). */
+    private fun memoryContext(): String {
+        if (!Memory.isOn(this)) return ""
+        val app = AppDetector.current(this)
+        val title = runCatching { InsertService.instance?.chatTitle() }.getOrNull()
+        val ctx = Memory.contextFor(this, app, title)
+        return (if (ctx.isNotEmpty()) "\n\nEarlier in this chat (from memory):\n$ctx" else "") + Memory.factsNote(this)
     }
 
     /** "what can I say?": the command library. */
@@ -1569,7 +1614,9 @@ class BubbleService : Service() {
             fresh?.let { deliver(it) }   // don't lose what you said
             return
         }
-        aiJob({ Ai.rewrite(this, text, instructionFor(instruction), limit, who = who) }, onFail = { fresh?.let { deliver(it, limit) } }) { out ->
+        // "…like I said earlier": the chat's memory helps (only plain rewrites, never characters).
+        val mem = if (who == null && Regex("(?i)\\b(earlier|before|previous|we (?:talked|discussed)|i said|that person|them|him|her)\\b").containsMatchIn(instruction)) memoryContext() else ""
+        aiJob({ Ai.rewrite(this, text, instructionFor(instruction) + mem, limit, who = who) }, onFail = { fresh?.let { deliver(it, limit) } }) { out ->
             if (fresh != null) { deliver(out, limit); return@aiJob }
             lastText = out
             if (InsertService.instance?.replaceLast(out) == true) { buzz(15); toast("Rewritten ✓"); showUndo() }
@@ -1616,7 +1663,9 @@ class BubbleService : Service() {
         if (!Ai.hasKey(this)) { toast("Reply suggestions need an AI key (Settings → AI)"); return }
         val screen = svc.screenText()
         if (screen.isBlank()) { toast("Couldn't read this screen"); return }
-        aiJob({ Ai.replies(this, screen, instruction).joinToString("\n") }) { out ->
+        val mem = memoryContext()
+        if (Memory.isOn(this)) Memory.noteScreen(this, AppDetector.current(this), runCatching { svc.chatTitle() }.getOrNull(), screen)
+        aiJob({ Ai.replies(this, screen + mem, instruction).joinToString("\n") }) { out ->
             val options = out.lines().filter { it.isNotBlank() }
             if (options.isEmpty()) toast("No suggestions this time") else showReplies(options)
         }
@@ -1631,7 +1680,9 @@ class BubbleService : Service() {
         if (!Ai.hasKey(this)) { toast("Summaries need an AI key (Settings → AI)"); return }
         val screen = svc.screenText()
         if (screen.isBlank()) { toast("Couldn't read this screen"); return }
-        aiJob({ Ai.summary(this, screen, instruction) }) { out -> showSummary(out) }
+        val mem = memoryContext()
+        if (Memory.isOn(this)) Memory.noteScreen(this, AppDetector.current(this), runCatching { InsertService.instance?.chatTitle() }.getOrNull(), screen)
+        aiJob({ Ai.summary(this, screen + mem, instruction) }) { out -> showSummary(out) }
     }
 
     private fun showSummary(text: String) {
@@ -1847,6 +1898,9 @@ class BubbleService : Service() {
     override fun onDestroy() {
         running = false
         instance = null
+        // Conversation Memory's short-term part never outlives the bubble.
+        Memory.clearChats()
+        runCatching { screenOff?.let { unregisterReceiver(it) } }
         drawnOverKeyboard = false
         keyboardNow = false
         main.removeCallbacksAndMessages(null)

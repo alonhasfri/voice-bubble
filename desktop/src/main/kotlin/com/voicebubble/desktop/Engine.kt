@@ -329,6 +329,8 @@ object Engine {
                 }
                 toast("✓ ${cc.phrase}")
             }
+            is Commands.Cmd.Remember, is Commands.Cmd.Forget, is Commands.Cmd.Recall ->
+                toast("Conversation memory is on the phone for now")
             Commands.Cmd.Help -> onReplies(listOf("${prefs.commandWord}, undo · correction, author not offer · make this shorter · reply · roast that · " +
                 "translate to Spanish · talk like Sans · short / long · school mode · mode off"), "What you can say (click to close)")
             is Commands.Cmd.Mode -> {

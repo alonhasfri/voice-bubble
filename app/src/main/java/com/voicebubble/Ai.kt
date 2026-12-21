@@ -248,6 +248,13 @@ object Ai {
             "The hint is not part of the text. Reply with only the corrected text.",
         "Text: $text\nCorrection: $correction").trim().trim('"')
 
+    /** "What did I say about …": answered only from your own earlier messages in this chat. */
+    fun recall(c: Context, mine: List<String>, topic: String): String = ask(c,
+        "You help someone remember what they wrote earlier in a chat. Answer briefly, using ONLY the messages given " +
+            "(written by them). If the answer isn't there, say you don't have it. Quote their words when useful.",
+        "My earlier messages:\n" + mine.joinToString("\n") { "- $it" } + "\n\nQuestion: " +
+            (if (topic.isBlank()) "What did I say?" else "What did I say about $topic?")).trim()
+
     /** Mega Best: two speech engines heard the same thing; the single most likely correct text, from their words only. */
     fun mergeTranscripts(c: Context, a: String, b: String): String = ask(c,
         "Two speech recognizers transcribed the same dictation. Write the single most likely correct transcript. " +

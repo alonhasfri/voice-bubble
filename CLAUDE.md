@@ -75,6 +75,13 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   Activity tabs are sections opened with MainActivity extra "section" = writing | options | activity | all, linked from
   the Style tab, Settings and "See all". Palette (Ui.pal + desktop Theme): dark bg #10121C, cards #1B1F32, accent
   #7564F5; light bg warm #F6F5F1. Tiles 36dp / icon 20dp / radius 12, row titles 16sp.
+- Conversation Memory (`Memory.kt`, `MemoryActivity`; off by default): short-term per app + chat title
+  (`InsertService.chatTitle`), RAM only, 30 min idle, cleared on screen off / bubble off; your dictations + the screen
+  snapshot taken when you use reply/summary. Long-term facts ("<word>, remember that …", editable). Added to reply /
+  summary prompts and to plain rewrites that refer to "earlier/that person". Commands `Cmd.Remember/Forget/Recall`
+  ("what did I say about …"). Banking/password apps never remembered, password fields never read.
+- Settings (`SettingsActivity`): a search over every setting in the app (index with synonyms → opens the right screen),
+  then 10 categories (extra "cat"): speech, bubble, writing, ai, commands, memory, permissions, appearance, devices, about.
 - Quick Settings tile starts the bubble directly (no app screen); only if Android refuses does it fall back to the
   see-through StartBubbleActivity.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's

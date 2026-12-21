@@ -40,6 +40,11 @@ object CommandLibrary {
                 listOf("$w, enable numbers and dates", "$w, disable filler remover", "$w, turn on caps lock", "$w, enable JJK words")),
             Entry("Typing", "Typing", "Punctuation and emoji", "Said normally, no command word needed.",
                 listOf("new line", "question mark", "comma", "fire emoji", "skull emoji")),
+            Entry("Remember", "Memory", "Remember something", "Conversation memory keeps it (turn memory on in Settings → Memory and privacy).",
+                listOf("$w, remember that my exam is Monday", "$w, forget what I told you")),
+            Entry("Recall", "Memory", "What did I say?", "Answers from what you dictated in this chat lately (memory on).",
+                listOf("$w, what did I say about the trade", "$w, what did I say earlier"), needsAi = false),
+            Entry("Forget", "Memory", "Forget this chat", "Clears what memory knows about the chat you're in.", listOf("$w, forget this chat", "$w, forget everything")),
             Entry("Help", "Help", "What can I say?", "Opens this library.", listOf("$w, what can I say", "$w, help")),
         )
     }

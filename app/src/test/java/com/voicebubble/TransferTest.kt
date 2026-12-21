@@ -180,3 +180,17 @@ class CustomCommandsTest {
         org.junit.Assert.assertEquals(listOf("type"), p.commands[0].actions.map { it.kind })
     }
 }
+
+class MemoryCommandsTest {
+    private fun p(s: String) = Commands.parse("out of context, $s")
+    @org.junit.Test fun parse() {
+        org.junit.Assert.assertEquals(Commands.Cmd.Remember("my exam is Monday"), p("remember that my exam is Monday"))
+        org.junit.Assert.assertEquals(Commands.Cmd.Forget("chat"), p("forget this chat"))
+        org.junit.Assert.assertEquals(Commands.Cmd.Forget("all"), p("forget everything"))
+        org.junit.Assert.assertEquals(Commands.Cmd.Forget("fact"), p("forget what I told you"))
+        org.junit.Assert.assertEquals(Commands.Cmd.Recall("the trade"), p("what did I say about the trade"))
+        org.junit.Assert.assertEquals(Commands.Cmd.Recall(""), p("what did I say earlier"))
+        // "forget that" is still "scratch that" (undo).
+        org.junit.Assert.assertEquals(Commands.Cmd.Undo, p("forget that"))
+    }
+}

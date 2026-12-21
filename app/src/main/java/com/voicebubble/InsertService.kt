@@ -131,7 +131,7 @@ class InsertService : AccessibilityService() {
         val lines = ArrayList<String>()
         fun walk(n: AccessibilityNodeInfo?, depth: Int) {
             if (n == null || depth > 40 || lines.size > 400) return
-            if (!n.isEditable) {
+            if (!n.isEditable && !n.isPassword) {
                 val t = n.text?.toString()?.trim()
                 if (!t.isNullOrEmpty() && t.length > 1) lines += t
             }
@@ -144,6 +144,27 @@ class InsertService : AccessibilityService() {
             sb.insert(0, l + "\n")
         }
         return sb.toString().trim()
+    }
+
+    /**
+     * The chat's name, as shown at the top of the screen (a contact or channel name), so memory is kept per chat.
+     * Null when there isn't a clear one.
+     */
+    fun chatTitle(): String? {
+        val root = rootInActiveWindow ?: return null
+        val h = resources.displayMetrics.heightPixels
+        var found: String? = null
+        val r = android.graphics.Rect()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || found != null || depth > 25) return
+            n.getBoundsInScreen(r)
+            val t = n.text?.toString()?.trim()
+            if (!t.isNullOrEmpty() && !n.isEditable && r.top in 1 until (h * 0.16).toInt() && t.length in 2..40 &&
+                n.className?.toString()?.contains("TextView") == true) { found = t; return }
+            for (i in 0 until n.childCount) walk(runCatching { n.getChild(i) }.getOrNull(), depth + 1)
+        }
+        walk(root, 0)
+        return found
     }
 
     /** Puts [text] at the cursor of the selected text box. False when there is no text box. */

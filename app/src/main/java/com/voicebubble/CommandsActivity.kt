@@ -74,7 +74,7 @@ class CommandsActivity : Screen() {
     private fun entryRow(e: CommandLibrary.Entry) = Ui.row(this, when (e.category) {
         "Editing" -> R.drawable.ui_edit; "Replies" -> R.drawable.ui_share; "Translation" -> R.drawable.ui_globe
         "Characters" -> R.drawable.ui_user; "Modes" -> R.drawable.ui_layout; "Settings" -> R.drawable.ui_gear
-        "Typing" -> R.drawable.ui_type; else -> R.drawable.ui_help
+        "Typing" -> R.drawable.ui_type; "Memory" -> R.drawable.ui_book; else -> R.drawable.ui_help
     }, when (e.category) { "Editing" -> "blue"; "Replies" -> "purple"; "Translation" -> "teal"; "Characters" -> "orange"; "Modes" -> "green"; else -> "gray" },
         e.title, value = if (e.needsAi && !Ai.hasKey(this)) "AI key" else null,
         sub = e.what + "\n" + e.examples.joinToString("\n") { "“$it”" }) {
