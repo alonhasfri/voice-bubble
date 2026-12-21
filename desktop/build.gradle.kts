@@ -9,7 +9,7 @@ java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaV
 // The phone app's own code (text tools, characters, AI, dictionary, commands...) is built in here as it is,
 // on top of a tiny stand-in for the two Android classes it uses (settings storage).
 val shared = listOf(
-    "Adapt", "Ai", "Audio", "Characters", "Clean", "Commands", "Cpu", "Downloader", "Features", "Instant", "Learn",
+    "Adapt", "Ai", "Audio", "Characters", "Clean", "Commands", "Cpu", "CustomCommands", "Downloader", "Features", "Instant", "Learn",
     "Limit", "Modes", "Packs", "Prefs", "RobloxSafe", "Royal", "SkinArt", "Stats", "Styles", "TextTools", "Transfer", "Whisper", "WikiResearch", "Words",
 )
 sourceSets {

@@ -138,7 +138,7 @@ class MainActivity : Screen() {
             Tile(R.drawable.ui_help, "blue", "Commands", "What can I say?") {
                 startActivity(Intent(this, CommandsActivity::class.java))
             },
-            Tile(R.drawable.ui_search, "purple", "Explore packs", "Characters, words, modes") {
+            Tile(R.drawable.ui_search, "purple", "Explore", "Create commands, community") {
                 startActivity(Intent(this, ExploreActivity::class.java))
             },
             Tile(R.drawable.ui_wand, "blue", "AI length", Ai.lengthName(prefs.aiLength).substringBefore(" (")) { pickLength() },

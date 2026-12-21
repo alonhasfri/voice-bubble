@@ -41,6 +41,8 @@ object Commands {
         object Undo : Cmd()
         /** "what can I say?": the command library. */
         object Help : Cmd()
+        /** One of your own commands (Explore → Create a command). */
+        data class Custom(val phrase: String) : Cmd()
         /** "school mode" / "gaming mode on" (name), "stop school mode" / "mode off" (on = false). */
         data class Mode(val name: String?, val on: Boolean) : Cmd()
         /** "correction, author, like the author of a book": fix a misheard word in the last text. */
@@ -59,6 +61,8 @@ object Commands {
 
     /** Your modes' names (set by the app), so "school mode" is a command only if you have a School mode. */
     @Volatile var modeNames: () -> List<String> = { emptyList() }
+    /** Your own commands' phrases (set by the app): they win over the built-in ones. */
+    @Volatile var customPhrases: () -> List<String> = { emptyList() }
     private val modeReserved = setOf("royal", "shakespeare", "medieval", "normal", "short", "medium", "long", "caps", "jjk", "genz")
 
     private fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}' ]+"), " ").replace(Regex("\\s+"), " ").trim()
@@ -182,6 +186,7 @@ object Commands {
 
     private fun parseRest(rest: String): Cmd {
         val n = norm(rest)
+        customPhrases().firstOrNull { CustomCommands.matches(rest, it) }?.let { return Cmd.Custom(it) }
 
         Regex("^(?:please )?(enable|turn on|switch on|activate|start|disable|turn off|switch off|deactivate|stop) (?:the )?(.+?)(?: mode| pack| words)?$")
             .find(n)?.let { mm ->

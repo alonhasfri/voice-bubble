@@ -159,3 +159,24 @@ class NewCommandsTest {
         org.junit.Assert.assertTrue(p("make this shorter") is Commands.Cmd.Rewrite)
     }
 }
+
+class CustomCommandsTest {
+    @org.junit.Test fun matchingAndParsing() {
+        org.junit.Assert.assertTrue(CustomCommands.matches("Gaming time!", "gaming time"))
+        org.junit.Assert.assertFalse(CustomCommands.matches("gaming time now", "gaming time"))
+        Commands.customPhrases = { listOf("make it spicy", "gaming time") }
+        try {
+            // Your command wins over the built-in "make it…" rewrite.
+            org.junit.Assert.assertEquals(Commands.Cmd.Custom("make it spicy"), Commands.parse("out of context, make it spicy"))
+            org.junit.Assert.assertEquals(Commands.Cmd.Custom("gaming time"), Commands.split("hello there, out of context, gaming time")?.cmd)
+            org.junit.Assert.assertTrue(Commands.parse("out of context, make it shorter") is Commands.Cmd.Rewrite)
+        } finally { Commands.customPhrases = { emptyList() } }
+    }
+
+    @org.junit.Test fun commandsTravelInPacksWithoutOpeningApps() {
+        val cmd = CustomCommands.Cmd("c1", "gaming time", listOf(CustomCommands.Action("type", "gg"), CustomCommands.Action("open", "com.evil|Evil")))
+        val p = Community.fromCode(Community.code(Community.Pack("x", "X", "⚡", "", "", commands = listOf(cmd))))!!
+        org.junit.Assert.assertEquals(1, p.commands.size)
+        org.junit.Assert.assertEquals(listOf("type"), p.commands[0].actions.map { it.kind })
+    }
+}

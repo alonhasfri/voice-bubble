@@ -56,6 +56,15 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   `offerWord` (learned for good the 2nd time); learned fixes + dictionary go to Google bias / Deepgram keyterms. Live box:
   words the engine hasn't settled are grey italic. Mega also weighs mixing Hebrew+English (→ Groq, language auto) and
   fast talking.
+- Custom commands (`CustomCommands.kt`, `CustomCommandActivity`, Explore → Create a command): phrase + actions (type,
+  ai, reply, translate, persona, mode, feature, open app); matched first in `parseRest` (`Commands.customPhrases`), or
+  "bare" (the whole dictation is the phrase). Travel in packs ("open" actions are dropped when shared).
+- Community marketplace (`Market.kt`): Firebase project `voice-bubble-community` (Spark, no Analytics), anonymous
+  auth + Firestore REST (no Firebase SDK). Collection `packs` {owner, name, nameLower, icon, about, author, kind
+  pack|command, tags, code (VBP1), created, downloads, ratingSum, ratingCount, reports, hidden} + `ratings/{uid}`,
+  `reports/{uid}`; `profiles/{uid}`. Security rules live in the Firebase console (copy in this chat history); they allow
+  owner edit/delete, +1 downloads, one rating / one report per person, hidden after 3 reports. Search is done on the phone
+  over up to 300 items (no composite indexes needed).
 - Quick Settings tile starts the bubble directly (no app screen); only if Android refuses does it fall back to the
   see-through StartBubbleActivity.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's

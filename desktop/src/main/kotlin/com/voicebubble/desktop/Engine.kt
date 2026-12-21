@@ -315,6 +315,20 @@ object Engine {
             }
             is Commands.Cmd.Length -> { prefs.aiLength = cmd.length; toast("AI text: ${Ai.lengthName(cmd.length).lowercase()}") }
             is Commands.Cmd.Correct -> correct(cmd.what, null)
+            is Commands.Cmd.Custom -> com.voicebubble.CustomCommands.find(ctx, cmd.phrase)?.let { cc ->
+                cc.actions.forEach { a ->
+                    when (a.kind) {
+                        "type" -> deliver(a.value)
+                        "ai" -> rewrite(a.value, null, null)
+                        "translate" -> prefs.translateTo = a.value.trim().ifEmpty { null }
+                        "persona" -> prefs.persona = a.value.trim().ifEmpty { null }
+                        "mode" -> a.value.trim().takeIf { it.isNotEmpty() }?.let { com.voicebubble.Modes.find(ctx, it) }
+                            ?.let { com.voicebubble.Modes.activate(ctx, it) } ?: com.voicebubble.Modes.deactivate(ctx)
+                        "feature" -> a.value.split(':').let { p -> Commands.Feature.values().firstOrNull { it.name == p[0] }?.let { f -> Features.set(ctx, f, p.getOrNull(1) == "1") } }
+                    }
+                }
+                toast("✓ ${cc.phrase}")
+            }
             Commands.Cmd.Help -> onReplies(listOf("${prefs.commandWord}, undo · correction, author not offer · make this shorter · reply · roast that · " +
                 "translate to Spanish · talk like Sans · short / long · school mode · mode off"), "What you can say (click to close)")
             is Commands.Cmd.Mode -> {

@@ -23,8 +23,9 @@ object Community {
         val shortcuts: List<Shortcut> = emptyList(),
         val modes: List<Modes.Mode> = emptyList(),
         val skins: List<JSONObject> = emptyList(),
+        val commands: List<CustomCommands.Cmd> = emptyList(),
     ) {
-        val isEmpty get() = characters.isEmpty() && dictionary.isEmpty() && shortcuts.isEmpty() && modes.isEmpty() && skins.isEmpty()
+        val isEmpty get() = characters.isEmpty() && dictionary.isEmpty() && shortcuts.isEmpty() && modes.isEmpty() && skins.isEmpty() && commands.isEmpty()
 
         fun toJson(): JSONObject = JSONObject().put("v", 1).put("id", id).put("name", name).put("icon", icon)
             .put("author", author).put("about", about)
@@ -33,11 +34,12 @@ object Community {
             .put("shortcuts", JSONArray(shortcuts.map { JSONObject().put("say", it.say).put("write", it.write) }))
             .put("modes", JSONArray(modes.map { it.toJson().put("apps", JSONArray()) }))
             .put("skins", JSONArray(skins))
+            .put("commands", JSONArray(commands.map { it.toJson() }))
 
         /** What's in it, in words ("2 characters · 14 words · 3 shortcuts…"). */
         fun contents(): String = listOfNotNull(
             n(characters.size, "character"), n(dictionary.size, "word"), n(shortcuts.size, "shortcut"),
-            n(modes.size, "mode"), n(skins.size, "skin"),
+            n(modes.size, "mode"), n(skins.size, "skin"), n(commands.size, "command"),
         ).joinToString(" · ").ifEmpty { "Empty" }
 
         private fun n(k: Int, what: String) = if (k == 0) null else "$k $what${if (k == 1) "" else "s"}"
@@ -71,9 +73,15 @@ object Community {
         val skins = o.optJSONArray("skins")?.let { a ->
             (0 until minOf(a.length(), 20)).mapNotNull { i -> a.optJSONObject(i)?.let { SkinArt.parseSpec(it.toString(), minShapes = 1) } }
         } ?: emptyList()
+        // Commands: "open an app" isn't shared (it could open anything); AI instructions and typed text lose links.
+        val cmds = o.optJSONArray("commands")?.let { a ->
+            (0 until minOf(a.length(), 30)).mapNotNull { i -> a.optJSONObject(i)?.let { CustomCommands.fromJson(it) } }
+                .map { c -> CustomCommands.Cmd(c.id, c.phrase, c.actions.filter { it.kind != "open" }, c.bare) }
+                .filter { it.actions.isNotEmpty() }
+        } ?: emptyList()
         Pack(clip(o.optString("id").ifEmpty { "p" + System.nanoTime() }, 40), clip(o.getString("name"), 40).ifEmpty { "Pack" },
             clip(o.optString("icon", "📦"), 4), clip(o.optString("author"), 30), clip(o.optString("about"), 300),
-            chars, dict, shorts, modes, skins)
+            chars, dict, shorts, modes, skins, cmds)
     }.getOrNull()
 
     fun code(p: Pack): String = CODE_PREFIX + java.util.Base64.getEncoder().encodeToString(Transfer.gzip(p.toJson().toString().toByteArray()))
@@ -119,6 +127,10 @@ object Community {
         }
         added.put("modes", JSONArray(modeIds))
         added.put("skins", JSONArray(p.skins.map { SkinArt.addDesign(c, JSONObject(it.toString())) }))
+        val have = CustomCommands.all(c).map { it.phrase.lowercase() }.toSet()
+        val newCmds = p.commands.filter { it.phrase.lowercase() !in have }.map { CustomCommands.Cmd("c" + System.nanoTime(), it.phrase, it.actions, it.bare) }
+        newCmds.forEach { CustomCommands.save(c, it) }
+        added.put("commands", JSONArray(newCmds.map { it.id }))
 
         sp(c).edit().putString("installedPacks", installed(c).put(p.id, added).toString()).apply()
     }
@@ -135,19 +147,22 @@ object Community {
         Words.saveShortcuts(c, Words.shortcuts(c).filter { it.say.lowercase() !in says })
         list("modes").forEach { Modes.delete(c, it) }
         list("skins").forEach { SkinArt.delete(c, it) }
+        list("commands").forEach { CustomCommands.delete(c, it) }
         all.remove(id)
         sp(c).edit().putString("installedPacks", all.toString()).apply()
     }
 
     // ---------------- making a pack from your things ----------------
 
-    fun mine(c: Context, name: String, author: String, chars: Boolean, dict: Boolean, shorts: Boolean, modes: Boolean, skins: Boolean) = Pack(
+    fun mine(c: Context, name: String, author: String, chars: Boolean, dict: Boolean, shorts: Boolean, modes: Boolean, skins: Boolean,
+             cmds: Boolean = true) = Pack(
         "p" + System.currentTimeMillis(), name, "📦", author, "",
         if (chars) Characters.custom(c) else emptyMap(),
         if (dict) Words.dictionary(c) else emptyList(),
         if (shorts) Words.shortcuts(c) else emptyList(),
         if (modes) Modes.all(c) else emptyList(),
         if (skins) SkinArt.list(c).mapNotNull { s -> s.spec?.let { JSONObject(it.toString()).put("name", s.title) } } else emptyList(),
+        if (cmds) CustomCommands.all(c) else emptyList(),
     )
 
     // ---------------- featured ----------------

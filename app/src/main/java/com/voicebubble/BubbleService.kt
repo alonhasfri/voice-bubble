@@ -116,6 +116,7 @@ class BubbleService : Service() {
         instance = this
         prefs = Prefs(this)
         Commands.modeNames = { Modes.all(this).map { it.name } }
+        Commands.customPhrases = { CustomCommands.all(this).map { it.phrase } }
         appWm = getSystemService(WINDOW_SERVICE) as WindowManager
         if (view == null) {
             addBubble()
@@ -1042,6 +1043,7 @@ class BubbleService : Service() {
                     cmd is Commands.Cmd.Rewrite -> rewrite(cmd.instruction, before, s.limit)
                     // "…text…, out of context, correction, author": fixed before it's typed.
                     cmd is Commands.Cmd.Correct -> correct(cmd.what, before, s.limit)
+                    cmd is Commands.Cmd.Custom -> CustomCommands.find(this, cmd.phrase)?.let { runCustom(it, before, s.limit) } ?: deliver(before, s.limit)
                     // "…text…, out of context, short": that length from now on, starting with this text.
                     cmd is Commands.Cmd.Length && Ai.hasKey(this) && (cmd.length.isNotEmpty() || prefs.persona != null) -> {
                         runCommand(cmd)
@@ -1050,6 +1052,17 @@ class BubbleService : Service() {
                     }
                     else -> { deliver(before, s.limit); Stats.record(this, before, seconds, s.app); runCommand(cmd) }
                 }
+            }
+            return
+        }
+        // One of your commands set to work on its own (no command word): the whole dictation is its phrase.
+        said?.let { CustomCommands.findBare(this, it) }?.let { cc ->
+            main.post {
+                if (s.token != sessionToken) return@post
+                endSession(); working = false; setState(BubbleView.State.IDLE)
+                if (s.typed) InsertService.instance?.undo()
+                CommandLibrary.note(this, Commands.Cmd.Custom(cc.phrase))
+                runCustom(cc, null, s.limit)
             }
             return
         }
@@ -1407,6 +1420,7 @@ class BubbleService : Service() {
             }
             is Commands.Cmd.Correct -> { Mega.corrected(this); correct(cmd.what) }
             Commands.Cmd.Help -> showSummary(CommandLibrary.quickHelp(this))
+            is Commands.Cmd.Custom -> CustomCommands.find(this, cmd.phrase)?.let { runCustom(it, null, null) }
             is Commands.Cmd.Mode -> {
                 val m = cmd.name?.let { Modes.find(this, it) }
                 if (cmd.on && m != null) { Modes.activate(this, m); toast("${m.icon} ${m.name} on") }
@@ -1433,6 +1447,33 @@ class BubbleService : Service() {
         if (heard.isEmpty() || meant.isEmpty() || heard.equals(meant, true)) return
         if (ea - i + 1 > 3 || eb - i + 1 > 3) return   // a whole rewrite, not one misheard word
         offerWord(heard, meant)
+    }
+
+    /** Runs one of your own commands, action by action. [fresh] = text you said before it (typed or changed by it). */
+    private fun runCustom(cmd: CustomCommands.Cmd, fresh: String?, limit: Int?) {
+        var pending = fresh
+        for (a in cmd.actions) {
+            when (a.kind) {
+                "type" -> { pending?.let { deliver(it, limit) }; pending = null; deliver(a.value, limit) }
+                "ai" -> { rewrite(a.value, pending, limit ?: Limit.forApp(this, AppDetector.current(this))); pending = null }
+                "reply" -> reply(a.value)
+                "translate" -> prefs.translateTo = a.value.trim().ifEmpty { null }
+                "persona" -> prefs.persona = a.value.trim().ifEmpty { null }
+                "mode" -> {
+                    val m = a.value.trim().takeIf { it.isNotEmpty() }?.let { Modes.find(this, it) }
+                    if (m != null) Modes.activate(this, m) else Modes.deactivate(this)
+                }
+                "feature" -> a.value.split(':').let { p ->
+                    Commands.Feature.values().firstOrNull { it.name == p[0] }?.let { f -> Features.set(this, f, p.getOrNull(1) == "1") }
+                }
+                "open" -> packageManager.getLaunchIntentForPackage(a.value.substringBefore('|'))?.let {
+                    runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            }
+        }
+        pending?.let { deliver(it, limit) }
+        refreshLook(); updateBubble()
+        toast("✓ ${cmd.phrase}")
     }
 
     /** "what can I say?": the command library. */
