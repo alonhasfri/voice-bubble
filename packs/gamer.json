@@ -1,0 +1,64 @@
+{
+ "v": 1,
+ "id": "featured_gamer",
+ "name": "Gamer Pack",
+ "icon": "🎮",
+ "author": "Voice Bubble",
+ "about": "Roblox Mode (casual, short, 200-character limit), game names spelled right, and quick gamer shortcuts.",
+ "dictionary": [
+  "Robux",
+  "Roblox",
+  "Blox Fruits",
+  "Adopt Me",
+  "Brookhaven",
+  "Bedwars",
+  "Grow a Garden",
+  "Doors",
+  "Pet Simulator",
+  "Murder Mystery",
+  "Tower of Hell",
+  "obby",
+  "Minecraft",
+  "Fortnite",
+  "Discord"
+ ],
+ "shortcuts": [
+  {
+   "say": "good game",
+   "write": "gg"
+  },
+  {
+   "say": "good game well played",
+   "write": "gg wp"
+  },
+  {
+   "say": "be right back",
+   "write": "brb"
+  },
+  {
+   "say": "want to trade",
+   "write": "trade?"
+  },
+  {
+   "say": "let's go",
+   "write": "LETS GOOO"
+  },
+  {
+   "say": "one more round",
+   "write": "1 more round?"
+  }
+ ],
+ "modes": [
+  {
+   "id": "gm_roblox",
+   "name": "Roblox Mode",
+   "icon": "🎮",
+   "settings": {
+    "style_ALL": "VERY_CASUAL",
+    "maxChars": "200",
+    "feat_PACK_GENZ": "1",
+    "aiLength": "short"
+   }
+  }
+ ]
+}

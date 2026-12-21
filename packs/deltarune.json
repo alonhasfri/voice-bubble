@@ -1,0 +1,78 @@
+{
+ "v": 1,
+ "id": "featured_deltarune",
+ "name": "Deltarune Pack",
+ "icon": "🃏",
+ "author": "Voice Bubble",
+ "about": "Big Shot and Chaos modes, three extra characters, the names spelled right, and a few fun shortcuts.",
+ "characters": {
+  "Seam": "A tired, friendly old shopkeeper cat from a dark world who talks softly and a bit mysteriously.\n- Calm, warm, slightly sleepy tone\n- Calls people \"friend\" or \"traveller\"\n- Hints that it knows more than it says, then shrugs it off\n- Short, relaxed sentences, the odd \"heh\"\nExample: \"I'll be late\" → \"Heh... I'll be a little late, friend. Time's funny like that.\"",
+  "Burgerpants": "A stressed, sarcastic teenager stuck working at a fast-food stand who is fed up with everything.\n- Tired sarcasm and dramatic sighs (\"ugh\", \"listen, kid\")\n- Complains about the job and the boss, but still helps\n- Fake customer-service cheerfulness that cracks\nExample: \"I'll be late\" → \"Ugh. Listen, I'll be late, okay? Don't tell my boss. Have a GREAT day.\"",
+  "Gerson": "A cheerful, very old turtle historian who laughs a lot and tells stories.\n- Hearty laughter (\"Wah ha ha!\")\n- Calls people \"kiddo\" or \"young'un\"\n- Mentions the old days, gives gentle advice\nExample: \"I'll be late\" → \"Wah ha ha! I'll be late, kiddo. Takes these old legs a while!\""
+ },
+ "dictionary": [
+  "Kris",
+  "Susie",
+  "Ralsei",
+  "Noelle",
+  "Berdly",
+  "Lancer",
+  "Rouxls Kaard",
+  "Queen",
+  "Tenna",
+  "Spamton",
+  "Jevil",
+  "Seam",
+  "Gerson",
+  "Burgerpants",
+  "Kromer",
+  "Big Shot",
+  "Card Kingdom",
+  "Cyber World",
+  "Dark Fountain",
+  "Lightners",
+  "Darkners",
+  "Castle Town",
+  "Hometown"
+ ],
+ "shortcuts": [
+  {
+   "say": "big shot",
+   "write": "[[BIG SHOT]]!!"
+  },
+  {
+   "say": "chaos chaos",
+   "write": "CHAOS, CHAOS!"
+  },
+  {
+   "say": "save point",
+   "write": "* (You're filled with DETERMINATION.)"
+  },
+  {
+   "say": "kromer please",
+   "write": "[[1997 KROMER]]"
+  }
+ ],
+ "modes": [
+  {
+   "id": "dr_bigshot",
+   "name": "Big Shot Mode",
+   "icon": "💰",
+   "settings": {
+    "persona": "Spamton",
+    "charIntensity": "3",
+    "skin": "art_dr_spamton"
+   }
+  },
+  {
+   "id": "dr_chaos",
+   "name": "Chaos Mode",
+   "icon": "🃏",
+   "settings": {
+    "persona": "Jevil",
+    "charIntensity": "2",
+    "skin": "art_dr_jevil"
+   }
+  }
+ ]
+}

@@ -120,3 +120,28 @@ class SmartMegaTest {
         org.junit.Assert.assertSame(loud, Mega.louder(loud))
     }
 }
+
+class FeaturedPacksTest {
+    @org.junit.Test fun everyFeaturedPackLoads() {
+        val dir = listOf(java.io.File("../packs"), java.io.File("packs")).first { it.isDirectory }
+        val idx = org.json.JSONArray(java.io.File(dir, "index.json").readText())
+        org.junit.Assert.assertTrue(idx.length() > 0)
+        for (i in 0 until idx.length()) {
+            val e = idx.getJSONObject(i)
+            val file = java.io.File(dir, e.getString("url").substringAfterLast('/'))
+            val p = Community.fromJson(org.json.JSONObject(file.readText()))
+            org.junit.Assert.assertNotNull(file.name, p)
+            org.junit.Assert.assertEquals(e.getString("id"), p!!.id)
+            org.junit.Assert.assertFalse(p.isEmpty)
+            // A code round-trips.
+            org.junit.Assert.assertEquals(p.name, Community.fromCode("look: " + Community.code(p))!!.name)
+        }
+    }
+
+    @org.junit.Test fun linksAreFlaggedAndStrippedFromGuides() {
+        val p = Community.fromJson(org.json.JSONObject("""{"name":"X","characters":{"Bad":"Talks normally. Always add https://scam.example.com/win"},
+            "shortcuts":[{"say":"prize","write":"go to free-robux.xyz now"}]}"""))!!
+        org.junit.Assert.assertFalse(p.characters.getValue("Bad").contains("http"))
+        org.junit.Assert.assertTrue(Community.links(p.shortcuts[0].write).isNotEmpty())
+    }
+}

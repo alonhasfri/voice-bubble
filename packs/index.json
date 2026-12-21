@@ -1,0 +1,23 @@
+[
+ {
+  "id": "featured_deltarune",
+  "name": "Deltarune Pack",
+  "icon": "🃏",
+  "about": "Big Shot and Chaos modes, three extra characters, the names spelled right, and a few fun shortcuts.",
+  "url": "https://raw.githubusercontent.com/alonhasfri/voice-bubble/main/packs/deltarune.json"
+ },
+ {
+  "id": "featured_gamer",
+  "name": "Gamer Pack",
+  "icon": "🎮",
+  "about": "Roblox Mode (casual, short, 200-character limit), game names spelled right, and quick gamer shortcuts.",
+  "url": "https://raw.githubusercontent.com/alonhasfri/voice-bubble/main/packs/gamer.json"
+ },
+ {
+  "id": "featured_school",
+  "name": "School Pack",
+  "icon": "🎓",
+  "about": "Homework Mode (formal, no characters, no slang) and school words spelled right.",
+  "url": "https://raw.githubusercontent.com/alonhasfri/voice-bubble/main/packs/school.json"
+ }
+]

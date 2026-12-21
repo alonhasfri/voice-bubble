@@ -135,6 +135,9 @@ class MainActivity : Screen() {
             Tile(R.drawable.ui_layout, "green", "Modes", Modes.active(this)?.let { "${it.icon} ${it.name} on" } ?: "${Modes.all(this).size} modes") {
                 startActivity(Intent(this, ModesActivity::class.java))
             },
+            Tile(R.drawable.ui_search, "purple", "Explore packs", "Characters, words, modes") {
+                startActivity(Intent(this, ExploreActivity::class.java))
+            },
             Tile(R.drawable.ui_wand, "blue", "AI length", Ai.lengthName(prefs.aiLength).substringBefore(" (")) { pickLength() },
             Tile(R.drawable.ui_download, "green", "Speech model", model) { startActivity(Intent(this, ModelActivity::class.java)) },
             Tile(R.drawable.ui_zap, "red", "Quick phrases", "${prefs.quickPhrases.size} phrases") { editQuickPhrases() },

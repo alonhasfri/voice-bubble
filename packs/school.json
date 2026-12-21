@@ -1,0 +1,47 @@
+{
+ "v": 1,
+ "id": "featured_school",
+ "name": "School Pack",
+ "icon": "🎓",
+ "author": "Voice Bubble",
+ "about": "Homework Mode (formal, no characters, no slang) and school words spelled right.",
+ "dictionary": [
+  "photosynthesis",
+  "mitochondria",
+  "Pythagorean theorem",
+  "algebra",
+  "geometry",
+  "biology",
+  "chemistry",
+  "physics",
+  "bibliography",
+  "hypothesis",
+  "paragraph",
+  "essay"
+ ],
+ "shortcuts": [
+  {
+   "say": "new paragraph",
+   "write": "\n\n"
+  },
+  {
+   "say": "in conclusion",
+   "write": "In conclusion,"
+  }
+ ],
+ "modes": [
+  {
+   "id": "sc_homework",
+   "name": "Homework Mode",
+   "icon": "📚",
+   "settings": {
+    "style_ALL": "FORMAL",
+    "persona": "",
+    "translateTo": "",
+    "feat_PACK_GENZ": "0",
+    "feat_FILLER": "1",
+    "aiLength": "medium"
+   }
+  }
+ ]
+}
