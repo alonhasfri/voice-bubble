@@ -36,6 +36,13 @@ class ModelActivity : Screen() {
             prefs.engine = "mega"; refreshBubble(); render()
         }, Ui.lp(this, 4))
         if (prefs.engine == "mega") page.addView(Ui.group(this, listOf(
+            Ui.switchRow(this, R.drawable.ui_shield, "green", "Double-check in noise",
+                "When it's noisy, Groq checks Deepgram's text too (only then, so quiet dictations stay fast)",
+                with(Mega) { this@ModelActivity.doubleCheckInNoise }) { on -> with(Mega) { this@ModelActivity.doubleCheckInNoise = on } },
+            Ui.switchRow(this, R.drawable.ui_book, "teal", "Learn which engine works best for me",
+                "An undo or correction right after a dictation counts against that engine" +
+                    (Mega.lastWhy.takeIf { it.isNotEmpty() }?.let { ". Last time: $it" } ?: ""),
+                with(Mega) { this@ModelActivity.megaLearn }) { on -> with(Mega) { this@ModelActivity.megaLearn = on }; if (!on) Mega.forget(this) },
             Ui.switchRow(this, R.drawable.ui_target, "purple", "Double-check (Mega Best)",
                 if (Deepgram.hasKey(this) && Cloud.hasKey(this)) "Deepgram and Groq both hear it; the better text wins. About a second slower"
                 else "Needs both a Deepgram and a Groq key", with(Mega) { this@ModelActivity.megaBest }) { on ->

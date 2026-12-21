@@ -40,15 +40,139 @@ object Mega {
     private fun badLangs(c: Context) = sp(c).getStringSet("deepgramBadLangs", emptySet())!!
     fun deepgramBadLang(c: Context, lang: String) = sp(c).edit().putStringSet("deepgramBadLangs", badLangs(c) + lang).apply()
 
+    // ---------------- Smart Mega: the room, the internet, and what worked for you ----------------
+
+    var Context.doubleCheckInNoise: Boolean
+        get() = sp(this).getBoolean("megaNoiseCheck", true)
+        set(v) = sp(this).edit().putBoolean("megaNoiseCheck", v).apply()
+    var Context.megaLearn: Boolean
+        get() = sp(this).getBoolean("megaLearn", true)
+        set(v) = sp(this).edit().putBoolean("megaLearn", v).apply()
+
+    /** How the last recordings sounded: background loudness and speech loudness (100 ms frames). */
+    class Room(val noise: Float, val speech: Float) {
+        val noisy get() = noise >= 0.012f && speech / maxOf(noise, 1e-4f) < 6f
+        val quiet get() = speech < 0.03f
+    }
+
+    fun room(audio: FloatArray): Room? {
+        val rms = Audio.frameRms(audio)
+        if (rms.size < 5) return null
+        val sorted = rms.sortedArray()
+        // The quietest part is the room; the loud part is you.
+        return Room(sorted[(sorted.size * 0.15).toInt()], sorted[(sorted.size * 0.9).toInt().coerceAtMost(sorted.size - 1)])
+    }
+
+    /** A noisy recording a minute ago means it's probably still noisy now. */
+    @Volatile private var noisyAt = 0L
+    fun noisyNow() = System.currentTimeMillis() - noisyAt < 3 * 60_000L
+    fun noteRoom(r: Room?) { if (r?.noisy == true) noisyAt = System.currentTimeMillis() }
+
+    /** Quiet speech made louder before it's turned into text (helps Whisper, Parakeet and Groq). */
+    fun louder(audio: FloatArray): FloatArray {
+        if (audio.isEmpty()) return audio
+        val peaks = audio.map { Math.abs(it) }.sorted()
+        val peak = peaks[(peaks.size * 0.995).toInt().coerceAtMost(peaks.size - 1)]
+        if (peak >= 0.3f || peak < 1e-4f) return audio
+        val gain = minOf(0.6f / peak, 6f)
+        return FloatArray(audio.size) { (audio[it] * gain).coerceIn(-1f, 1f) }
+    }
+
+    // How good the internet is: Android's estimate, and how long Deepgram takes to answer (checked now and then).
+    @Volatile private var rttMs = -1L
+    @Volatile private var probedAt = 0L
+
+    fun probe() {
+        if (System.currentTimeMillis() - probedAt < 60_000L) return
+        probedAt = System.currentTimeMillis()
+        Thread {
+            rttMs = runCatching {
+                val t = System.nanoTime()
+                (java.net.URL("https://api.deepgram.com/").openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 3000; readTimeout = 3000; requestMethod = "HEAD"
+                }.let { it.responseCode; it.disconnect() }
+                (System.nanoTime() - t) / 1_000_000
+            }.getOrDefault(5000L)
+        }.start()
+    }
+
+    fun weakNet(c: Context): Boolean = runCatching {
+        val cm = c.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return true
+        caps.linkUpstreamBandwidthKbps in 1..299 || rttMs > 1500
+    }.getOrDefault(false)
+
+    // What worked: per engine and room (quiet / noisy): uses, failures, corrections (undo / correction soon after).
+    private fun cond(noisy: Boolean) = if (noisy) "noisy" else "quiet"
+    private fun score(c: Context) = runCatching { org.json.JSONObject(sp(c).getString("megaScore", "{}")!!) }.getOrDefault(org.json.JSONObject())
+
+    private fun bump(c: Context, engine: String, noisy: Boolean, field: String) {
+        if (!c.megaLearn) return
+        val all = score(c)
+        val k = "$engine|${cond(noisy)}"
+        val o = all.optJSONObject(k) ?: org.json.JSONObject()
+        o.put(field, o.optInt(field) + 1)
+        all.put(k, o)
+        sp(c).edit().putString("megaScore", all.toString()).apply()
+    }
+
+    /** How often this engine went wrong for you here (null until it has been used 5 times). */
+    fun badRate(c: Context, engine: String, noisy: Boolean): Double? {
+        val o = score(c).optJSONObject("$engine|${cond(noisy)}") ?: return null
+        val n = o.optInt("n")
+        return if (n < 5) null else (o.optInt("fail") + o.optInt("bad")).toDouble() / n
+    }
+
+    private class Use(val engine: String, val noisy: Boolean, val at: Long)
+    @Volatile private var lastUse: Use? = null
+
+    /** A dictation was typed by [engine]. */
+    fun used(c: Context, engine: String, noisy: Boolean) {
+        bump(c, engine, noisy, "n")
+        lastUse = Use(engine, noisy, System.currentTimeMillis())
+    }
+
+    fun failed(c: Context, engine: String, noisy: Boolean) { bump(c, engine, noisy, "n"); bump(c, engine, noisy, "fail") }
+
+    /** Undo, "scratch that" or a correction soon after: that text was probably wrong. */
+    fun corrected(c: Context) {
+        val u = lastUse ?: return
+        if (System.currentTimeMillis() - u.at > 30_000) return
+        lastUse = null
+        bump(c, u.engine, u.noisy, "bad")
+    }
+
+    fun forget(c: Context) = sp(c).edit().remove("megaScore").apply()
+
+    /** Why Mega picked what it picked (shown in Speech model). */
+    @Volatile var lastWhy = ""
+
     /** The engine to use now. */
-    fun pick(c: Context, lang: String, online: Boolean, inCall: Boolean, whisperReady: Boolean): String = when {
-        online && Deepgram.hasKey(c) && !skipped(c, "deepgram") && lang !in badLangs(c) -> "deepgram"
-        online && Cloud.hasKey(c) && !skipped(c, "cloud") -> "cloud"
-        online && !inCall && GoogleSpeech.available(c) -> "google"
-        Parakeet.ready(c) && Parakeet.supports(lang) -> "parakeet"
-        whisperReady -> "whisper"
-        online && GoogleSpeech.available(c) -> "google"   // on a call, nothing else ready: still try
-        else -> "whisper"
+    fun pick(c: Context, lang: String, online: Boolean, inCall: Boolean, whisperReady: Boolean): String {
+        val noisy = noisyNow()
+        val weak = online && weakNet(c)
+        // Online engines that can work right now, in the usual order.
+        var online3 = listOfNotNull(
+            "deepgram".takeIf { online && Deepgram.hasKey(c) && !skipped(c, "deepgram") && lang !in badLangs(c) },
+            "cloud".takeIf { online && Cloud.hasKey(c) && !skipped(c, "cloud") },
+            "google".takeIf { online && !inCall && GoogleSpeech.available(c) },
+        )
+        // Weak internet: Google copes best; then the offline one before the uploads.
+        if (weak) online3 = online3.sortedBy { if (it == "google") 0 else 1 }
+        // Learned: an engine that often went wrong for you here moves down (default ~15%).
+        online3 = online3.sortedBy { badRate(c, it, noisy) ?: 0.15 }
+        val offline = "parakeet".takeIf { Parakeet.ready(c) && Parakeet.supports(lang) }
+        val pick = when {
+            weak && offline != null && online3.firstOrNull() != "google" -> offline
+            online3.isNotEmpty() -> online3.first()
+            offline != null -> offline
+            whisperReady -> "whisper"
+            online && GoogleSpeech.available(c) -> "google"   // on a call, nothing else ready: still try
+            else -> "whisper"
+        }
+        lastWhy = listOfNotNull(if (!online) "no internet" else if (weak) "weak internet" else "good internet",
+            if (noisy) "noisy" else "quiet", if (inCall) "on a call" else null).joinToString(" · ")
+        return pick
     }
 
     /** Can Mega Best add Groq next to Deepgram right now? */

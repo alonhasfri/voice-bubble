@@ -343,7 +343,7 @@ class BubbleService : Service() {
                 return@chip
             }
             main.removeCallbacks(disarm); disarm.run()
-            if (InsertService.instance?.undo() == true) { buzz(15); toast("Undone") } else toast("Can't undo any more")
+            if (InsertService.instance?.undo() == true) { buzz(15); toast("Undone"); Mega.corrected(this) } else toast("Can't undo any more")
             undoChip?.visibility = View.GONE
         }.apply {
             setTextColor(Color.WHITE)
@@ -631,6 +631,12 @@ class BubbleService : Service() {
         var deepgram: Deepgram.Stream? = null
         /** Mega Best: Groq also turns the whole recording into text, and the better one is kept. */
         var doubleCheck = false
+        /** Which engine this dictation used (for Mega's learning), and when you tapped stop. */
+        var engineUsed = ""
+        var stoppedAt = 0L
+        /** This recording sounded noisy (Smart Mega). */
+        var noisy = false
+        var micWarned = false
         var cloudLang = "auto"
         var cloudToEnglish = false
     }
@@ -650,6 +656,7 @@ class BubbleService : Service() {
 
     /** Listening right now (our own recorder, or Google's). */
     private var googleOn = false
+    private var quietTipAt = 0L
     private var googleLevel = 0f
     private var googleStart = 0L
     private val listening get() = recorder.isRecording || googleOn
@@ -679,6 +686,7 @@ class BubbleService : Service() {
         val mega = prefs.engine == "mega"
         // "Same as my keyboard": the keyboard's language right now.
         val myLang = KeyboardLang.resolve(this, prefs.lang)
+        if (prefs.engine in listOf("mega", "deepgram", "cloud")) Mega.probe()
         val engine = if (mega) Mega.pick(this, Styles.langFor(this, AppDetector.current(this))?.let { KeyboardLang.resolve(this, it) } ?: myLang, net, call,
             Models.isDownloaded(this, chosen)) else prefs.engine
         if (!Setup.modelReady(this) && !(engine == "cloud" && Cloud.hasKey(this)) &&
@@ -741,7 +749,7 @@ class BubbleService : Service() {
             val d = Deepgram.Stream(Deepgram.key(this), spokenLang) { t -> main.post { if (s.token == sessionToken) typeLive(s, t) } }
             runCatching { d.start() }.onSuccess { s.deepgram = d; s.whisperFinal = false; s.cloudLang = spokenLang }
             // Mega Best: Groq hears the same recording too, and the better text wins.
-            s.doubleCheck = mega && with(Mega) { megaBest } && Mega.canDoubleCheck(this)
+            s.doubleCheck = mega && (with(Mega) { megaBest } || (Mega.noisyNow() && with(Mega) { doubleCheckInNoise })) && Mega.canDoubleCheck(this)
         }
         // Live engine: English, no on-phone translation (Whisper does that), model downloaded and loaded.
         // Live engine: English (anything unless this app is set to another language), no on-phone translation.
@@ -762,6 +770,7 @@ class BubbleService : Service() {
             s.whisperFinal = s.live == null || prefs.liveFinalWhisper
         }
         s.limit = Limit.forApp(this, app)
+        s.engineUsed = when { s.deepgram != null -> "deepgram"; s.cloud -> "cloud"; s.parakeet -> "parakeet"; s.live != null -> "live"; else -> "whisper" }
         try {
             recorder.onMaxReached = { main.post { if (recorder.isRecording) finishRecording() } }
             recorder.start()
@@ -781,6 +790,7 @@ class BubbleService : Service() {
     private fun startGoogle(s: Session, lang: String) {
         s.limit = Limit.forApp(this, s.app)
         s.whisperFinal = false
+        s.engineUsed = "google"
         val g = GoogleSpeech(this, lang, listOf(prefs.commandWord) + Words.dictionary(this).take(20),
             onText = { t -> if (s.token == sessionToken && googleOn) typeLive(s, t) },
             onLevel = { googleLevel = it })
@@ -833,6 +843,12 @@ class BubbleService : Service() {
         override fun run() {
             val s = session ?: return
             if (!recorder.isRecording) return
+            // Nothing at all after 3 seconds: the mic is covered, or another app has it.
+            if (!s.micWarned && recorder.seconds >= 3) {
+                s.micWarned = true
+                if ((Audio.frameRms(recorder.copy(0, recorder.sampleCount)).maxOrNull() ?: 0f) < 0.004f)
+                    toast("Can't hear you: is the microphone covered, or used by another app?")
+            }
             s.deepgram?.let { d ->
                 val total = recorder.sampleCount
                 if (total > s.fed) { d.feed(recorder.copy(s.fed, total)); s.fed = total }
@@ -884,7 +900,7 @@ class BubbleService : Service() {
         val idx = synchronized(s) { s.parts.add(null); s.parts.size - 1 }
         worker.execute {
             if (s.token != sessionToken) return@execute
-            val trimmed = Audio.trimSilence(audio)
+            val trimmed = Mega.louder(Audio.trimSilence(audio))
             // The part before helps Whisper carry on the sentence correctly.
             val prev = synchronized(s) { s.parts.take(idx).filterNotNull().lastOrNull().orEmpty() }.takeLast(200)
             val prompt = (s.prompt + " " + prev).trim()
@@ -932,6 +948,16 @@ class BubbleService : Service() {
         cancelled = false
         working = true
         setState(BubbleView.State.WORKING)
+        // Smart Mega: how the room sounded.
+        val room = Mega.room(audio)
+        Mega.noteRoom(room)
+        s.noisy = room?.noisy == true
+        if (room?.quiet == true && System.currentTimeMillis() - quietTipAt > 10 * 60_000L) {
+            quietTipAt = System.currentTimeMillis(); toast("You sound far away: hold the phone a bit closer")
+        }
+        if (s.deepgram != null && !s.doubleCheck && s.noisy && prefs.engine == "mega" && with(Mega) { doubleCheckInNoise } && Mega.canDoubleCheck(this)) {
+            s.doubleCheck = true; toast("Noisy here: double-checking with Groq")
+        }
         val caps = prefs.capsLock
         val seconds = audio.size / Recorder.RATE.toFloat()
         val live = s.live
@@ -957,6 +983,7 @@ class BubbleService : Service() {
                     }
                 }.also { Thread(it).start() } else null
                 var streamed = dg.finish()?.let { clean(it) }?.takeIf { it.isNotEmpty() }
+                if (streamed == null) Mega.failed(this, "deepgram", s.noisy)
                 dg.error?.let { e ->
                     when {
                         "credit" in e || "key" in e -> Mega.rest(this, "deepgram", 6.0)
@@ -1059,10 +1086,11 @@ class BubbleService : Service() {
             setState(BubbleView.State.IDLE)
             problem?.let { toast("AI step skipped: $it") }
             when {
-                failed -> toast("Couldn't turn that into text")
+                failed -> { Mega.failed(this, s.engineUsed, s.noisy); toast("Couldn't turn that into text") }
                 text.isNullOrEmpty() -> toast("Didn't catch any words")
                 else -> {
                     deliverFinal(s, text!!)
+                    Mega.used(this, s.engineUsed, s.noisy)
                     Stats.record(this, text!!, seconds, s.app)
                 }
             }
@@ -1312,6 +1340,7 @@ class BubbleService : Service() {
                 })
             }
             Commands.Cmd.Undo -> {
+                Mega.corrected(this)
                 if (InsertService.instance?.undo() == true) toast("Undone")
                 else toast(if (BuildConfig.AUTOTYPE) "Nothing to undo" else "Undo needs the autotype version")
             }
@@ -1345,7 +1374,7 @@ class BubbleService : Service() {
                     else -> "AI text: ${Ai.lengthName(cmd.length).lowercase()} from now on"
                 })
             }
-            is Commands.Cmd.Correct -> correct(cmd.what)
+            is Commands.Cmd.Correct -> { Mega.corrected(this); correct(cmd.what) }
             is Commands.Cmd.Mode -> {
                 val m = cmd.name?.let { Modes.find(this, it) }
                 if (cmd.on && m != null) { Modes.activate(this, m); toast("${m.icon} ${m.name} on") }

@@ -94,3 +94,29 @@ class ModesCommandTest {
         } finally { Commands.modeNames = { emptyList() } }
     }
 }
+
+class SmartMegaTest {
+    private fun tone(amp: Float, n: Int) = FloatArray(n) { (amp * Math.sin(it * 0.3)).toFloat() }
+
+    @org.junit.Test fun quietRoomClearSpeech() {
+        val audio = FloatArray(16000) { 0.001f } + tone(0.3f, 32000)
+        val r = Mega.room(audio)!!
+        org.junit.Assert.assertFalse(r.noisy)
+        org.junit.Assert.assertFalse(r.quiet)
+    }
+
+    @org.junit.Test fun noisyRoom() {
+        val rnd = java.util.Random(1)
+        val audio = FloatArray(48000) { ((rnd.nextFloat() - 0.5f) * 0.12f) } // loud background everywhere
+        org.junit.Assert.assertTrue(Mega.room(audio)!!.noisy)
+    }
+
+    @org.junit.Test fun quietSpeechMadeLouder() {
+        val q = tone(0.05f, 16000)
+        val l = Mega.louder(q)
+        org.junit.Assert.assertTrue((l.maxOrNull() ?: 0f) > 0.25f)   // up to 6× louder
+        // Already loud: left alone.
+        val loud = tone(0.5f, 16000)
+        org.junit.Assert.assertSame(loud, Mega.louder(loud))
+    }
+}

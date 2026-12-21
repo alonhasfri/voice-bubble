@@ -25,6 +25,11 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   can't work now (no key/internet, call for Google, unsupported language, recent credit/limit failure: `Mega.rest`).
   "Double-check (Mega Best)": Groq hears the same recording next to Deepgram; `Mega.choose` keeps the better text
   (AI merge from their words only, else heuristic).
+- Smart Mega (in `Mega.kt`): `room()` measures background vs speech loudness per recording (noisy → remembered 3 min,
+  Deepgram gets Groq's double-check automatically: "Double-check in noise"); `louder()` boosts quiet speech before
+  Groq/Parakeet/Whisper; `weakNet()` (Android's bandwidth estimate + a Deepgram HEAD probe) prefers Google/Parakeet;
+  "Learn which engine works best": uses / failures / corrections (undo, scratch, correction within 30 s) per engine and
+  room, an engine that often went wrong moves down in `pick()`. Mic-blocked warning after 3 s of silence.
 - Translating while you talk: `PreTranslate.kt` translates finished sentences (or ~12-word pieces) in parallel while
   you keep talking, shown next to the bubble only; on stop just the last piece is left (`Ai.translateChunk`).
 - Commands: the command word is matched by sound, also when heard in another alphabet (`Commands.skeleton`, Hebrew /
