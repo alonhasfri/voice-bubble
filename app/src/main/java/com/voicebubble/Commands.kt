@@ -39,6 +39,10 @@ object Commands {
         /** How long AI text should be from now on: "short", "medium", "long", or "" for as you said it. */
         data class Length(val length: String) : Cmd()
         object Undo : Cmd()
+        /** "Sans vs Sukuna": both rewrite the text, you tap the one you want. */
+        data class Battle(val a: String, val b: String) : Cmd()
+        /** "what can I say?": the command library. */
+        object Help : Cmd()
         /** "school mode" / "gaming mode on" (name), "stop school mode" / "mode off" (on = false). */
         data class Mode(val name: String?, val on: Boolean) : Cmd()
         /** "correction, author, like the author of a book": fix a misheard word in the last text. */
@@ -246,6 +250,24 @@ object Commands {
                 .trim().trimEnd('.')
             return Cmd.Summarize(instr)
         }
+        // Discord-style reactions to the message on screen.
+        if (Regex("^roast (?:that|this|it|him|her|them|the (?:last )?message)\\b").containsMatchIn(n) || n == "roast")
+            return Cmd.Reply("Roast that message: a playful, funny comeback, not hateful, no slurs, nothing about looks or family")
+        if (Regex("^(?:make|write|give me|send) (?:a |me a )?(?:funny|joke|silly) (?:response|reply|answer|comeback)|^(?:reply|respond|answer) (?:funny|in a funny way)").containsMatchIn(n))
+            return Cmd.Reply("A funny reply")
+        if (Regex("^(?:respond|reply|answer) (?:professionally|formally|politely)|^(?:make|write|give me) (?:a |me a )?(?:professional|formal|polite) (?:response|reply|answer)").containsMatchIn(n))
+            return Cmd.Reply("A professional, polite reply")
+        // "what can I say" / "help" / "commands": the command library.
+        if (Regex("^(?:what can i say|what can you do|help|commands|show (?:me )?(?:the )?commands|list (?:the )?commands)$").matches(n)) return Cmd.Help
+        // Character battle: "Sans vs Sukuna" / "battle Sans and Sukuna".
+        Regex("^(?:battle |versus )?(.+?) (?:vs|versus) (.+)$").find(n)?.let { m ->
+            if (!m.groupValues[1].startsWith("make") && m.groupValues[2].isNotBlank()) {
+                val (a, b) = rest.replace(Regex("^(?i)(?:battle|versus)\\s+"), "").split(Regex("(?i)\\s+(?:vs\\.?|versus)\\s+"), 2).map { it.trim().trimEnd('.', '!') }
+                    .let { if (it.size == 2) it[0] to it[1] else m.groupValues[1] to m.groupValues[2] }
+                return Cmd.Battle(a, b)
+            }
+        }
+        Regex("^battle (.+?) (?:and|with|against) (.+)$").find(n)?.let { m -> return Cmd.Battle(m.groupValues[1].trim(), m.groupValues[2].trim()) }
         if (n.startsWith("reply") || n.startsWith("answer")) {
             val instr = rest.replace(Regex("^(?i)(?:reply|answer)[\\s,.:;!-]*"), "").trim().trimEnd('.')
             return Cmd.Reply(instr)

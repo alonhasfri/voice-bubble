@@ -10,7 +10,7 @@
   "id": "featured_gamer",
   "name": "Gamer Pack",
   "icon": "🎮",
-  "about": "Roblox Mode (casual, short, 200-character limit), game names spelled right, and quick gamer shortcuts.",
+  "about": "Roblox Mode, game names spelled right, and instant callouts (say \"enemy behind us\" → typed at once, no AI).",
   "url": "https://raw.githubusercontent.com/alonhasfri/voice-bubble/main/packs/gamer.json"
  },
  {

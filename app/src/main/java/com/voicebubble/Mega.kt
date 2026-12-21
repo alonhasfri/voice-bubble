@@ -144,6 +144,22 @@ object Mega {
 
     fun forget(c: Context) = sp(c).edit().remove("megaScore").apply()
 
+    // How you talk: speed (words a second) and mixing languages (Hebrew and English in one message).
+    @Volatile private var mixedAt = 0L
+    @Volatile var wordsPerSecond = 0.0
+        private set
+
+    fun noteSpeech(text: String, seconds: Float) {
+        val words = text.split(Regex("\\s+")).count { it.any(Char::isLetterOrDigit) }
+        if (seconds > 1f && words >= 3) wordsPerSecond = words / seconds.toDouble()
+        val latin = text.count { it in 'a'..'z' || it in 'A'..'Z' }
+        val other = text.count { it.isLetter() && it.code > 0x24F }
+        if (latin >= 3 && other >= 3) mixedAt = System.currentTimeMillis()
+    }
+
+    /** You mixed languages lately: Whisper (Groq) with no fixed language handles that best. */
+    fun mixingNow() = System.currentTimeMillis() - mixedAt < 10 * 60_000L
+
     /** Why Mega picked what it picked (shown in Speech model). */
     @Volatile var lastWhy = ""
 
@@ -159,6 +175,9 @@ object Mega {
         )
         // Weak internet: Google copes best; then the offline one before the uploads.
         if (weak) online3 = online3.sortedBy { if (it == "google") 0 else 1 }
+        // Mixing languages: Groq (Whisper, language detected) first. Fast talking: the cloud engines before Google.
+        if (mixingNow()) online3 = online3.sortedBy { if (it == "cloud") 0 else 1 }
+        else if (wordsPerSecond > 3.3) online3 = online3.sortedBy { if (it == "google") 1 else 0 }
         // Learned: an engine that often went wrong for you here moves down (default ~15%).
         online3 = online3.sortedBy { badRate(c, it, noisy) ?: 0.15 }
         val offline = "parakeet".takeIf { Parakeet.ready(c) && Parakeet.supports(lang) }
@@ -171,7 +190,8 @@ object Mega {
             else -> "whisper"
         }
         lastWhy = listOfNotNull(if (!online) "no internet" else if (weak) "weak internet" else "good internet",
-            if (noisy) "noisy" else "quiet", if (inCall) "on a call" else null).joinToString(" · ")
+            if (noisy) "noisy" else "quiet", if (inCall) "on a call" else null, if (mixingNow()) "mixing languages" else null,
+            if (wordsPerSecond > 3.3) "fast talking" else null).joinToString(" · ")
         return pick
     }
 

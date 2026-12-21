@@ -47,6 +47,15 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   lose links, lengths capped, skins rebuilt via SkinArt.parseSpec, shortcut links flagged in the preview. Install adds
   only what you don't have and records it ("installedPacks"), remove takes exactly that away. Featured list:
   `packs/index.json` + `packs/*.json` in this repo (served raw from GitHub; a unit test loads each one).
+- Command library (`CommandLibrary.kt`, `CommandsActivity`): searchable list built from the real syntax, practice box,
+  most-used (counted in "cmdUse"), your shortcuts/modes; "<word>, what can I say" (`Cmd.Help`) shows a short list next to
+  the bubble; reachable from Home, the Writing tab and the quick menu.
+- Reactions: "roast that", "make a funny response", "respond professionally" are `Cmd.Reply` tones. Character battle:
+  "Sans vs Sukuna" (`Cmd.Battle`, or persona "A vs B") → both versions to tap (showReplies). Instant callouts: a dictation
+  that is exactly one shortcut is typed at once, no AI steps (`Words.exactShortcut`). Corrections ("correction, …") feed
+  `offerWord` (learned for good the 2nd time); learned fixes + dictionary go to Google bias / Deepgram keyterms. Live box:
+  words the engine hasn't settled are grey italic. Mega also weighs mixing Hebrew+English (→ Groq, language auto) and
+  fast talking.
 - Quick Settings tile starts the bubble directly (no app screen); only if Android refuses does it fall back to the
   see-through StartBubbleActivity.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's

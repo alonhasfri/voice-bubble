@@ -96,6 +96,7 @@
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".TransferActivity" android:exported="false" />
         <activity android:name=".ModesActivity" android:exported="false" />
+        <activity android:name=".CommandsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <!-- Explore packs: also opens voicebubble://pack?c=… links and pack codes shared to Voice Bubble. -->
         <activity android:name=".ExploreActivity" android:exported="true" android:launchMode="singleTop" android:label="Voice Bubble pack">
             <intent-filter>

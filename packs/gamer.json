@@ -4,7 +4,7 @@
  "name": "Gamer Pack",
  "icon": "🎮",
  "author": "Voice Bubble",
- "about": "Roblox Mode (casual, short, 200-character limit), game names spelled right, and quick gamer shortcuts.",
+ "about": "Roblox Mode, game names spelled right, and instant callouts (say \"enemy behind us\" → typed at once, no AI).",
  "dictionary": [
   "Robux",
   "Roblox",
@@ -46,6 +46,38 @@
   {
    "say": "one more round",
    "write": "1 more round?"
+  },
+  {
+   "say": "enemy behind us",
+   "write": "ENEMY BEHIND US"
+  },
+  {
+   "say": "need healing",
+   "write": "need heal!"
+  },
+  {
+   "say": "push now",
+   "write": "PUSH NOW"
+  },
+  {
+   "say": "one player left",
+   "write": "1 left!"
+  },
+  {
+   "say": "fall back",
+   "write": "fall back!"
+  },
+  {
+   "say": "on my way",
+   "write": "omw"
+  },
+  {
+   "say": "cover me",
+   "write": "cover me!"
+  },
+  {
+   "say": "they're low",
+   "write": "they're low, go!"
   }
  ],
  "modes": [

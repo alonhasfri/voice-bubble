@@ -25,6 +25,13 @@ object Words {
         sp(c).edit().putString("dict", JSONArray(clean).toString()).apply()
     }
 
+    /** Gaming callouts: everything you said is exactly one shortcut → its text, typed at once (no AI steps). */
+    fun exactShortcut(c: Context, said: String): String? {
+        val n = norm(said)
+        if (n.isEmpty()) return null
+        return shortcuts(c).firstOrNull { norm(it.say) == n }?.write
+    }
+
     fun shortcuts(c: Context): List<Shortcut> {
         val a = JSONArray(sp(c).getString("short", "[]"))
         return List(a.length()) { a.getJSONObject(it).let { o -> Shortcut(o.getString("say"), o.getString("write")) } }

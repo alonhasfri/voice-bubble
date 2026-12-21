@@ -66,6 +66,9 @@ object Deepgram {
         @Volatile var error: String? = null
             private set
 
+        /** Only the words Deepgram has finished (no longer changing). */
+        val settled: String get() = synchronized(finals) { finals.filter { it.isNotBlank() }.joinToString(" ").trim() }
+
         val text: String get() = synchronized(finals) { (finals + interim).filter { it.isNotBlank() }.joinToString(" ").trim() }
 
         fun start() {

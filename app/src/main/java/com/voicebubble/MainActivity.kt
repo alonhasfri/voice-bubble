@@ -135,6 +135,9 @@ class MainActivity : Screen() {
             Tile(R.drawable.ui_layout, "green", "Modes", Modes.active(this)?.let { "${it.icon} ${it.name} on" } ?: "${Modes.all(this).size} modes") {
                 startActivity(Intent(this, ModesActivity::class.java))
             },
+            Tile(R.drawable.ui_help, "blue", "Commands", "What can I say?") {
+                startActivity(Intent(this, CommandsActivity::class.java))
+            },
             Tile(R.drawable.ui_search, "purple", "Explore packs", "Characters, words, modes") {
                 startActivity(Intent(this, ExploreActivity::class.java))
             },
@@ -382,6 +385,9 @@ class MainActivity : Screen() {
         head.addView(Ui.text(this@MainActivity, "Command word: \"$w\"", 15f, p.ink), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         head.addView(Ui.button(this@MainActivity, "Change", R.drawable.ui_edit, p.accentSoft, p.accentInk, heightDp = 38) { changeWord() })
         addView(head)
+        addView(Ui.secondary(this@MainActivity, "Open the command library", R.drawable.ui_search) {
+            startActivity(Intent(this@MainActivity, CommandsActivity::class.java))
+        }, Ui.lp(this@MainActivity, 10))
         addView(Ui.note(this@MainActivity,
             "Say it first (or after what you dictated) to give a command:\n" +
             "• \"$w, enable numbers and dates\" / \"…disable filler remover\"\n" +

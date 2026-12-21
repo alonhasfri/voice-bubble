@@ -47,6 +47,9 @@ class GoogleSpeech(
         }
     }
 
+    /** Only the pieces Google has finished (no longer changing). */
+    val settled: String get() = pieces.filter { it.isNotBlank() }.joinToString(" ").trim()
+
     val text: String get() = (pieces + current).filter { it.isNotBlank() }.joinToString(" ").trim()
 
     fun start() {

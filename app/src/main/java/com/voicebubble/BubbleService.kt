@@ -740,12 +740,13 @@ class BubbleService : Service() {
         // Cloud engine: Whisper on Groq turns the parts into text (more accurate than the phone).
         if (!backupNeeded && engine == "cloud" && Cloud.hasKey(this)) {
             s.cloud = true
-            s.cloudLang = spokenLang
+            // Mixing Hebrew and English: let Whisper hear both instead of forcing one language.
+            s.cloudLang = if (mega && Mega.mixingNow()) "auto" else spokenLang
             s.cloudToEnglish = target.equals("English", true)
         }
         // Deepgram: stream the audio, the words come back while you talk.
         if (!backupNeeded && engine == "deepgram" && Deepgram.hasKey(this)) {
-            Deepgram.keyterms = listOf(prefs.commandWord) + Words.dictionary(this).take(20)
+            Deepgram.keyterms = (listOf(prefs.commandWord) + Words.dictionary(this).take(20) + Adapt.fixes(this).map { it.write }.take(20)).distinct()
             val d = Deepgram.Stream(Deepgram.key(this), spokenLang) { t -> main.post { if (s.token == sessionToken) typeLive(s, t) } }
             runCatching { d.start() }.onSuccess { s.deepgram = d; s.whisperFinal = false; s.cloudLang = spokenLang }
             // Mega Best: Groq hears the same recording too, and the better text wins.
@@ -791,7 +792,7 @@ class BubbleService : Service() {
         s.limit = Limit.forApp(this, s.app)
         s.whisperFinal = false
         s.engineUsed = "google"
-        val g = GoogleSpeech(this, lang, listOf(prefs.commandWord) + Words.dictionary(this).take(20),
+        val g = GoogleSpeech(this, lang, listOf(prefs.commandWord) + Words.dictionary(this).take(20) + Adapt.fixes(this).map { it.write }.take(20),
             onText = { t -> if (s.token == sessionToken && googleOn) typeLive(s, t) },
             onLevel = { googleLevel = it })
         s.google = g
@@ -1033,6 +1034,7 @@ class BubbleService : Service() {
                 working = false
                 setState(BubbleView.State.IDLE)
                 val cmd = split.cmd
+                CommandLibrary.note(this, cmd)
                 if (s.typed) InsertService.instance?.undo()   // the command words were typed while talking
                 when {
                     before == null -> runCommand(cmd)
@@ -1040,6 +1042,7 @@ class BubbleService : Service() {
                     cmd is Commands.Cmd.Rewrite -> rewrite(cmd.instruction, before, s.limit)
                     // "…text…, out of context, correction, author": fixed before it's typed.
                     cmd is Commands.Cmd.Correct -> correct(cmd.what, before, s.limit)
+                    cmd is Commands.Cmd.Battle -> battle(cmd.a, cmd.b, before, s.limit)
                     // "…text…, out of context, short": that length from now on, starting with this text.
                     cmd is Commands.Cmd.Length && Ai.hasKey(this) && (cmd.length.isNotEmpty() || prefs.persona != null) -> {
                         runCommand(cmd)
@@ -1051,10 +1054,32 @@ class BubbleService : Service() {
             }
             return
         }
+        // Gaming callouts: the whole thing you said is one of your shortcuts → typed right away, no AI steps.
+        said?.let { Words.exactShortcut(this, it) }?.let { out ->
+            Mega.noteSpeech(said!!, seconds)
+            main.post {
+                if (s.token != sessionToken) return@post
+                endSession(); working = false; setState(BubbleView.State.IDLE)
+                deliverFinal(s, out); Stats.record(this, out, seconds, s.app)
+            }
+            return
+        }
+        said?.let { Mega.noteSpeech(it, seconds) }
         var text = said?.let { process(it, s.style, s.cat) }
         var problem: String? = null
         // "Talk like …" mode: every dictation rewritten in that voice.
         val persona = if (s.plainOnly) null else prefs.persona
+        // "Sans vs Sukuna": both versions to pick from instead of typing.
+        val battle = persona?.let { Regex("(?i)^(.+?)\\s+(?:vs\\.?|versus)\\s+(.+)$").find(it) }
+        if (text != null && battle != null) {
+            val t = text
+            main.post {
+                if (s.token != sessionToken) return@post
+                endSession(); working = false; setState(BubbleView.State.IDLE)
+                battle(battle.groupValues[1].trim(), battle.groupValues[2].trim(), t, s.limit)
+            }
+            return
+        }
         // AI fixes misheard words (not needed when the AI rewrites or translates it anyway).
         if (text != null && prefs.aiFix && persona == null && s.aiTarget == null && Ai.hasKey(this) &&
             text.split(" ").size >= 3) {
@@ -1147,11 +1172,15 @@ class BubbleService : Service() {
     /** Live engine: put the words so far straight into the text box (autotype), or in the live box. */
     private fun typeLive(s: Session, raw: String) {
         // Emoji, your dictionary and word packs right away, not only when you stop.
-        val text = runCatching {
-            var t = raw
+        fun shape(r: String) = runCatching {
+            var t = r
             if (Features.isOn(this, Commands.Feature.EMOJI)) t = TextTools.emoji(t)
             Words.apply(this, t, capitalize = s.style != Styles.Style.VERY_CASUAL && s.style != Styles.Style.GEN_Z)
-        }.getOrDefault(raw)
+        }.getOrDefault(r)
+        val text = shape(raw)
+        // The words the engine is sure of (the rest is shown in grey: it may still change).
+        val settledRaw = s.deepgram?.settled ?: s.google?.settled ?: ""
+        val settled = if (settledRaw.isNotEmpty() && raw.startsWith(settledRaw)) shape(settledRaw) else ""
         // Translating: the words aren't typed (they'd be in the wrong language); the translation so far is shown instead.
         if (s.aiTarget != null) {
             if (!s.whisperFinal) pretranslate(s, raw)
@@ -1159,7 +1188,7 @@ class BubbleService : Service() {
             return
         }
         val svc = InsertService.instance
-        if (!prefs.typeWhileTalking || svc == null) { showLiveText(text); return }
+        if (!prefs.typeWhileTalking || svc == null) { showLiveText(text, settled); return }
         if (text.isBlank()) return
         if (!s.typed) {
             if (svc.insert(text)) s.typed = true else showLiveText(text)
@@ -1193,6 +1222,20 @@ class BubbleService : Service() {
 
     private fun showLive(s: Session) =
         showLiveText(synchronized(s) { s.parts.filterNotNull().filter { it.isNotBlank() }.joinToString(" ") })
+
+    /** Live text with the part the engine is still unsure of in grey (it may still change). */
+    private fun showLiveText(text: String, settled: String) {
+        if (!settled.isNotEmpty() || !text.startsWith(settled) || settled.length >= text.length) { showLiveText(text); return }
+        showLiveText(text)
+        val sp = android.text.SpannableString(liveView?.text ?: return)
+        val start = settled.length.coerceAtMost(sp.length)
+        val end = text.length.coerceAtMost(sp.length)
+        if (end > start) {
+            sp.setSpan(android.text.style.ForegroundColorSpan(Color.argb(150, 255, 255, 255)), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sp.setSpan(android.text.style.StyleSpan(Typeface.ITALIC), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            liveView?.text = sp
+        }
+    }
 
     private fun showLiveText(text: String) {
         if (!prefs.liveText) return
@@ -1375,6 +1418,8 @@ class BubbleService : Service() {
                 })
             }
             is Commands.Cmd.Correct -> { Mega.corrected(this); correct(cmd.what) }
+            is Commands.Cmd.Battle -> battle(cmd.a, cmd.b, null)
+            Commands.Cmd.Help -> showSummary(CommandLibrary.quickHelp(this))
             is Commands.Cmd.Mode -> {
                 val m = cmd.name?.let { Modes.find(this, it) }
                 if (cmd.on && m != null) { Modes.activate(this, m); toast("${m.icon} ${m.name} on") }
@@ -1383,6 +1428,51 @@ class BubbleService : Service() {
             }
             is Commands.Cmd.Unknown -> toast("Didn't get that command: \"${cmd.said.take(40)}\"")
         }
+    }
+
+    /**
+     * A correction taught us something: the words that changed ("Go Joe" → "Gojo", 1 to 3 words) are offered to remember,
+     * and learned by themselves the second time (the same as fixing it by hand).
+     */
+    private fun learnFrom(before: String, after: String) {
+        val a = before.split(Regex("\\s+")); val b = after.split(Regex("\\s+"))
+        var i = 0
+        while (i < a.size && i < b.size && a[i] == b[i]) i++
+        var ea = a.size - 1; var eb = b.size - 1
+        while (ea >= i && eb >= i && a[ea] == b[eb]) { ea--; eb-- }
+        if (ea < i || eb < i) return
+        val heard = a.subList(i, ea + 1).joinToString(" ").trim(',', '.', '!', '?')
+        val meant = b.subList(i, eb + 1).joinToString(" ").trim(',', '.', '!', '?')
+        if (heard.isEmpty() || meant.isEmpty() || heard.equals(meant, true)) return
+        if (ea - i + 1 > 3 || eb - i + 1 > 3) return   // a whole rewrite, not one misheard word
+        offerWord(heard, meant)
+    }
+
+    /** "Sans vs Sukuna": both characters rewrite the same text; tap the version you want. */
+    private fun battle(a: String, b: String, fresh: String?, limit: Int? = null) {
+        val text = fresh ?: lastText ?: run { toast("Dictate something first, then say \"$a vs $b\""); return }
+        val instantOk = { who: String -> Instant.has(who) || Royal.wanted(who) }
+        if (!Ai.hasKey(this) && !(instantOk(a) && instantOk(b))) { toast("Character battles need an AI key (Settings → AI)"); fresh?.let { deliver(it, limit) }; return }
+        fun one(who: String): String = when {
+            Royal.wanted(who) && (prefs.instantRoyal || !Ai.hasKey(this)) -> Royal.apply(text, prefs.charIntensity)
+            Instant.has(who) && (prefs.instantChars || !Ai.hasKey(this)) -> Instant.apply(who, text, prefs.charIntensity) ?: text
+            else -> runCatching { Ai.rewrite(this, text, Royal.instruction(who, this), limit, who = who) }
+                .getOrElse { Instant.apply(who, text, prefs.charIntensity) ?: text }
+        }
+        aiJob({
+            val ta = java.util.concurrent.FutureTask { one(a) }.also { Thread(it).start() }
+            val tb = one(b)
+            listOf(ta.get(), tb).joinToString("\u0000")
+        }) { out ->
+            val (va, vb) = out.split("\u0000").let { (it.getOrNull(0) ?: text) to (it.getOrNull(1) ?: text) }
+            showReplies(listOf(va, vb), "Tap one · 1st $a, 2nd $b")
+        }
+    }
+
+    /** "what can I say?": the command library. */
+    private fun openCommands() {
+        runCatching { startActivity(Intent(this, CommandsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { toast("Open Voice Bubble → Commands") }
     }
 
     /** "out of context, correction, author (like the author of a book)": fixes the misheard word in the last text. */
@@ -1395,6 +1485,7 @@ class BubbleService : Service() {
             Regex("(?i)\\b" + Regex.escape(wrong) + "\\b").takeIf { it.containsMatchIn(text) }?.replace(text, right)
         }
         fun apply(out: String) {
+            learnFrom(text, out)
             if (fresh != null) { deliver(out, limit); return }
             lastText = out
             if (InsertService.instance?.replaceLast(out) == true) { buzz(15); toast("Corrected ✓"); showUndo() }

@@ -203,6 +203,14 @@ class QuickMenu(
     }
 
     private fun writing() {
+        body.addView(TextView(c).apply {
+            text = "📖  What can I say?  (all commands)"; setTextColor(Color.WHITE); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(purple) }
+            setOnClickListener {
+                runCatching { c.startActivity(android.content.Intent(c, CommandsActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         modes()
         title("Writing helpers")
         feature(Feature.COMMANDS, "Voice commands (new line, comma…)")
