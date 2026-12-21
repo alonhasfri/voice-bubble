@@ -65,6 +65,10 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   `reports/{uid}`; `profiles/{uid}`. Security rules live in the Firebase console (copy in this chat history); they allow
   owner edit/delete, +1 downloads, one rating / one report per person, hidden after 3 reports. Search is done on the phone
   over up to 300 items (no composite indexes needed).
+- Tutorial (`TutorialActivity`): 7 short steps you actually do (turn on, dictate into a practice box, "scratch that",
+  swipe down, swipe up, a character), Back / Skip / Continue, progress in "tutStep"/"tutDone", a coach-mark next to the
+  real bubble (`BubbleService.showTip`), detection via cmdUse counts and quickMenuAt/quickPhrasesAt. Card on Home until
+  done; Settings → "Take the tour again".
 - Quick Settings tile starts the bubble directly (no app screen); only if Android refuses does it fall back to the
   see-through StartBubbleActivity.
 - AI features (characters, rewrite, translate, reply, summarise, fixing mistakes) use the user's

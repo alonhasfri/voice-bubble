@@ -53,6 +53,33 @@ class BubbleService : Service() {
         @Volatile var drawnOverKeyboard = false
         /** For the main screen's "keyboard detection" status line. */
         @Volatile var keyboardNow = false
+        /** For the tutorial: when the quick menu / quick phrases were last opened. */
+        @Volatile var quickMenuAt = 0L
+        @Volatile var quickPhrasesAt = 0L
+    }
+
+    // ---------------- tutorial tips next to the bubble ----------------
+
+    private var tipView: TextView? = null
+
+    /** A coach-mark next to the bubble (null hides it). Used by the tutorial. */
+    fun showTip(text: String?) = main.post {
+        if (text == null) { tipView?.let { runCatching { wm.removeView(it) } }; tipView = null; return@post }
+        val v = tipView ?: TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            setPadding(dpx(14), dpx(10), dpx(14), dpx(10))
+            background = GradientDrawable().apply { cornerRadius = dpx(16).toFloat(); setColor(Color.rgb(58, 91, 217)); setStroke(dpx(2), Color.WHITE) }
+        }.also { tv ->
+            val p = overlayParams(minOf(resources.displayMetrics.widthPixels - dpx(24), dpx(300)), WindowManager.LayoutParams.WRAP_CONTENT)
+            runCatching { wm.addView(tv, p) }.onSuccess { tipView = tv }
+        }
+        v.text = "👉 $text"
+        val p = v.layoutParams as? WindowManager.LayoutParams ?: return@post
+        val dm = resources.displayMetrics
+        val bubbleOnRight = lp.x + size / 2 > dm.widthPixels / 2
+        p.x = if (bubbleOnRight) (lp.x - p.width - dpx(8)).coerceAtLeast(dpx(8)) else (lp.x + size + dpx(8)).coerceAtMost(dm.widthPixels - p.width - dpx(8))
+        p.y = (lp.y + size / 2 - dpx(28)).coerceAtLeast(dpx(8))
+        runCatching { wm.updateViewLayout(v, p) }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -1658,6 +1685,7 @@ class BubbleService : Service() {
 
     /** Swipe down on the bubble: the quick menu (character, length, model, every switch), in four tabs. */
     private fun showQuickMenu() {
+        quickMenuAt = System.currentTimeMillis()
         hideReplies()
         buzz(20)
         val dm = resources.displayMetrics
@@ -1677,6 +1705,7 @@ class BubbleService : Service() {
 
     /** Swipe up on the bubble: your quick phrases, one tap to type. */
     private fun showQuickPhrases() {
+        quickPhrasesAt = System.currentTimeMillis()
         val list = prefs.quickPhrases
         if (list.isEmpty()) { toast("Add quick phrases in Settings"); return }
         buzz(20)

@@ -75,6 +75,17 @@ class MainActivity : Screen() {
             page.addView(setupCard(steps), Ui.lp(this, 14))
         }
 
+        // New here: the quick tour (until it's done or skipped).
+        if (!TutorialActivity.done(this)) {
+            page.addView(Ui.card(this).apply {
+                background = Ui.rounded(Ui.tone(this@MainActivity, "blue").first, dp(20).toFloat())
+                addView(Ui.row(this@MainActivity, R.drawable.ui_play, "blue", "Take the 2-minute tour",
+                    sub = "Try the bubble, a command and the swipe menus for real. You can skip any step") {
+                    startActivity(Intent(this@MainActivity, TutorialActivity::class.java))
+                })
+            }, Ui.lp(this, 14))
+        }
+
         // Still on a phone model: point to the faster, more accurate engine once.
         val prefs = Prefs(this)
         if (prefs.engine !in listOf("google", "cloud", "deepgram", "mega") && GoogleSpeech.available(this) &&

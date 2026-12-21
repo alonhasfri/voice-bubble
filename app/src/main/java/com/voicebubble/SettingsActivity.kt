@@ -144,6 +144,9 @@ class SettingsActivity : Screen() {
         )))
         page.addView(Ui.sectionTitle(this, "About"))
         page.addView(Ui.group(this, listOf(
+            Ui.row(this, R.drawable.ui_play, "blue", "Take the tour again", sub = "The step-by-step tutorial") {
+                TutorialActivity.restart(this); startActivity(android.content.Intent(this, TutorialActivity::class.java))
+            },
             Ui.row(this, R.drawable.ui_help, "green", "How to use") { help() },
             Ui.row(this, R.drawable.ui_download, "blue", "Check for updates", value = "version ${Updates.currentName}") { checkUpdates() },
         )))
