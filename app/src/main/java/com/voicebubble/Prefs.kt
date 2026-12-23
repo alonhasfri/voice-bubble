@@ -136,7 +136,7 @@ class Prefs(private val ctx: Context) {
     var liveText: Boolean
         get() = p.getBoolean("liveText", true)
         set(v) = p.edit().putBoolean("liveText", v).apply()
-    /** Offer to add words you correct to the dictionary (autotype version). */
+    /** Quietly learn words you correct (autotype version). */
     var learnFixes: Boolean
         get() = p.getBoolean("learn", true)
         set(v) = p.edit().putBoolean("learn", v).apply()

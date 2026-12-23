@@ -194,3 +194,13 @@ class MemoryCommandsTest {
         org.junit.Assert.assertEquals(Commands.Cmd.Undo, p("forget that"))
     }
 }
+
+class MegaShortTest {
+    @org.junit.Test fun shortGuess() {
+        org.junit.Assert.assertTrue(Mega.shortGuess(emptyList(), true))
+        org.junit.Assert.assertFalse(Mega.shortGuess(emptyList(), false))
+        org.junit.Assert.assertTrue(Mega.shortGuess(listOf(1, 2, 2), false))
+        org.junit.Assert.assertFalse(Mega.shortGuess(listOf(12, 20, 15), true))
+        org.junit.Assert.assertFalse(Mega.shortGuess(listOf(1, 9, 14), false))
+    }
+}

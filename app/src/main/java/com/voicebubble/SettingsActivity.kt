@@ -233,7 +233,7 @@ class SettingsActivity : Screen() {
                         sub = "Context for reply, summarise and \"what did I say…\"") { open(MemoryActivity::class.java) },
                     Ui.switchRow(this, R.drawable.ui_clock, "blue", "Keep history", "Recent dictations (last 50)", Stats.historyOn(this)) { on -> Stats.setHistoryOn(this, on) },
                     Ui.switchRow(this, R.drawable.ui_book, "green", "Learn from my fixes",
-                        "When you correct a word it typed, offer to remember it", prefs.learnFixes) { on -> prefs.learnFixes = on },
+                        "Quietly learns how you speak from the words you correct", prefs.learnFixes) { on -> prefs.learnFixes = on },
                     Ui.row(this, R.drawable.ui_reset, "red", "Forget what it learned", chevron = false, danger = true) {
                         Ui.dialog(this).setMessage("Forget remembered fixes, the names it noticed and your recent writing?")
                             .setPositiveButton("Forget") { _, _ -> Adapt.forget(this); toast("Forgotten") }.setNegativeButton("Cancel", null).show()

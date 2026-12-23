@@ -705,7 +705,6 @@ class BubbleService : Service() {
     private val aiWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var liveAnnounced = false
     private var liveView: TextView? = null
-    private var offerView: TextView? = null
 
     private fun startRecording() {
         // A mode for this app or this time of day turns itself on (or off).
@@ -722,8 +721,9 @@ class BubbleService : Service() {
         // "Same as my keyboard": the keyboard's language right now.
         val myLang = KeyboardLang.resolve(this, prefs.lang)
         if (prefs.engine in listOf("mega", "deepgram", "cloud")) Mega.probe()
+        val short = mega && Mega.expectShort(this, autoApp, InsertService.instance?.fieldIsOneLine() == true)
         val engine = if (mega) Mega.pick(this, Styles.langFor(this, AppDetector.current(this))?.let { KeyboardLang.resolve(this, it) } ?: myLang, net, call,
-            Models.isDownloaded(this, chosen)) else prefs.engine
+            Models.isDownloaded(this, chosen), short) else prefs.engine
         if (!Setup.modelReady(this) && !(engine == "cloud" && Cloud.hasKey(this)) &&
             !(engine == "deepgram" && Deepgram.hasKey(this)) && !Parakeet.ready(this)) {
             toast("Open Voice Bubble and download the speech model first")
@@ -1103,7 +1103,7 @@ class BubbleService : Service() {
         }
         // Gaming callouts: the whole thing you said is one of your shortcuts → typed right away, no AI steps.
         said?.let { Words.exactShortcut(this, it) }?.let { out ->
-            Mega.noteSpeech(said!!, seconds)
+            Mega.noteSpeech(said!!, seconds); Mega.noteLength(this, s.app, said)
             main.post {
                 if (s.token != sessionToken) return@post
                 endSession(); working = false; setState(BubbleView.State.IDLE)
@@ -1111,7 +1111,7 @@ class BubbleService : Service() {
             }
             return
         }
-        said?.let { Mega.noteSpeech(it, seconds) }
+        said?.let { Mega.noteSpeech(it, seconds); Mega.noteLength(this, s.app, it) }
         var text = said?.let { process(it, s.style, s.cat) }
         var problem: String? = null
         // "Talk like …" mode: every dictation rewritten in that voice.
@@ -1308,54 +1308,23 @@ class BubbleService : Service() {
         liveView = null
     }
 
-    // ----- "add this word to your dictionary?" after you correct one -----
+    // ----- Learning how you speak, quietly (no "add to dictionary?" pop-up) -----
 
-    /** Called by the typing service when you fixed words it typed ([heard] → [meant]). */
-    fun offerWord(heard: String, meant: String) {
-        main.post {
-            offerView?.let { runCatching { wm.removeView(it) } }
-            val inDict = Words.dictionary(this).any { it == meant }
-            // The same fix a second time: learned by itself, no need to tap.
-            val seen = getSharedPreferences("learn", MODE_PRIVATE)
-            val key = "fix_" + heard.lowercase() + "→" + meant
-            val times = seen.getInt(key, 0) + 1
-            seen.edit().putInt(key, times).apply()
-            if (times >= 2) {
-                if (!inDict && meant.split(' ').size <= 2) Words.saveDictionary(this, Words.dictionary(this) + meant)
-                Adapt.addFix(this, heard, meant)
-                toast("Learned: \u201c$heard\u201d → \u201c$meant\u201d ✓")
-                return@post
-            }
-            val v = TextView(this).apply {
-                text = if (inDict) "Remember \u201c$heard\u201d → \u201c$meant\u201d?  ✓" else "Add \u201c$meant\u201d to your dictionary?  ✓"
-                setTextColor(Color.WHITE)
-                textSize = 14f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dpx(16), dpx(10), dpx(16), dpx(10))
-                background = GradientDrawable().apply { cornerRadius = dpx(18).toFloat(); setColor(Color.rgb(58, 91, 217)) }
-                setOnClickListener {
-                    // The word goes in your dictionary, and this exact mishearing is fixed from now on.
-                    if (!inDict && meant.split(' ').size <= 2) Words.saveDictionary(this@BubbleService, Words.dictionary(this@BubbleService) + meant)
-                    Adapt.addFix(this@BubbleService, heard, meant)
-                    toast("Got it: \u201c$heard\u201d will be \u201c$meant\u201d ✓")
-                    buzz(15)
-                    runCatching { wm.removeView(this) }
-                    offerView = null
-                }
-            }
-            val dm = resources.displayMetrics
-            val p = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-                x = dpx(16)
-                y = maxOf(dpx(40), lp.y - dpx(56))
-            }
-            if (runCatching { wm.addView(v, p) }.isSuccess) {
-                offerView = v
-                main.postDelayed({
-                    if (offerView == v) { runCatching { wm.removeView(v) }; offerView = null }
-                }, 8000)
-            }
-            if (dm.widthPixels <= 0) return@post
-        }
+    /**
+     * You fixed words it typed ([heard] → [meant]). Learned without asking: a correction you said out loud
+     * ([sure], "correction, …") at once; one you made by hand the second time you make the same fix, so a typo
+     * you fixed for another reason isn't learned.
+     */
+    fun offerWord(heard: String, meant: String, sure: Boolean = false) {
+        val seen = getSharedPreferences("learn", MODE_PRIVATE)
+        val key = "fix_" + heard.lowercase() + "→" + meant
+        val times = seen.getInt(key, 0) + 1
+        seen.edit().putInt(key, times).apply()
+        if (!sure && times < 2) return
+        if (Adapt.fixes(this).any { it.say.equals(heard, true) && it.write == meant }) return
+        if (meant.split(' ').size <= 2 && Words.dictionary(this).none { it == meant })
+            Words.saveDictionary(this, Words.dictionary(this) + meant)
+        Adapt.addFix(this, heard, meant)
     }
 
     /** Voice commands, emoji, fillers, numbers → style → your dictionary and shortcuts. */
@@ -1479,8 +1448,7 @@ class BubbleService : Service() {
     }
 
     /**
-     * A correction taught us something: the words that changed ("Go Joe" → "Gojo", 1 to 3 words) are offered to remember,
-     * and learned by themselves the second time (the same as fixing it by hand).
+     * A correction taught us something: the words that changed ("Go Joe" → "Gojo", 1 to 3 words) are learned quietly.
      */
     private fun learnFrom(before: String, after: String) {
         val a = before.split(Regex("\\s+")); val b = after.split(Regex("\\s+"))
@@ -1493,7 +1461,7 @@ class BubbleService : Service() {
         val meant = b.subList(i, eb + 1).joinToString(" ").trim(',', '.', '!', '?')
         if (heard.isEmpty() || meant.isEmpty() || heard.equals(meant, true)) return
         if (ea - i + 1 > 3 || eb - i + 1 > 3) return   // a whole rewrite, not one misheard word
-        offerWord(heard, meant)
+        offerWord(heard, meant, sure = true)
     }
 
     /** Runs one of your own commands, action by action. [fresh] = text you said before it (typed or changed by it). */
@@ -1911,8 +1879,6 @@ class BubbleService : Service() {
         view?.let { runCatching { wm.removeView(it) } }
         removeExtras()
         hideLive()
-        offerView?.let { runCatching { wm.removeView(it) } }
-        offerView = null
         worker.shutdownNow()
         liveWorker.shutdownNow()
         view = null

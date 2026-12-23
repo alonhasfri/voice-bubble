@@ -29,7 +29,8 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   Deepgram gets Groq's double-check automatically: "Double-check in noise"); `louder()` boosts quiet speech before
   Groq/Parakeet/Whisper; `weakNet()` (Android's bandwidth estimate + a Deepgram HEAD probe) prefers Google/Parakeet;
   "Learn which engine works best": uses / failures / corrections (undo, scratch, correction within 30 s) per engine and
-  room, an engine that often went wrong moves down in `pick()`. Mic-blocked warning after 3 s of silence.
+  room, an engine that often went wrong moves down in `pick()`. Mic-blocked warning after 3 s of silence. Short dictations (`expectShort`: one-line box, or your last
+  dictations in that app were ~3 words or fewer, "megaLen_<app>") → Google first, the fastest.
 - Translating while you talk: `PreTranslate.kt` translates finished sentences (or ~12-word pieces) in parallel while
   you keep talking, shown next to the bubble only; on stop just the last piece is left (`Ai.translateChunk`).
 - Commands: the command word is matched by sound, also when heard in another alphabet (`Commands.skeleton`, Hebrew /
@@ -52,8 +53,8 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   the bubble; reachable from Home, the Writing tab and the quick menu.
 - Reactions: "roast that", "make a funny response", "respond professionally" are `Cmd.Reply` tones.
  (The owner did NOT want a "character battle" feature: don't add one.) Instant callouts: a dictation
-  that is exactly one shortcut is typed at once, no AI steps (`Words.exactShortcut`). Corrections ("correction, …") feed
-  `offerWord` (learned for good the 2nd time); learned fixes + dictionary go to Google bias / Deepgram keyterms. Live box:
+  that is exactly one shortcut is typed at once, no AI steps (`Words.exactShortcut`). Corrections feed `offerWord`, which learns quietly (no
+  "add to dictionary?" pop-up, the owner removed it): said corrections at once, hand fixes the 2nd time; learned fixes + dictionary go to Google bias / Deepgram keyterms. Live box:
   words the engine hasn't settled are grey italic. Mega also weighs mixing Hebrew+English (→ Groq, language auto) and
   fast talking.
 - Custom commands (`CustomCommands.kt`, `CustomCommandActivity`, Explore → Create a command): phrase + actions (type,

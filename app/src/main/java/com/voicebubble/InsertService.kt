@@ -49,7 +49,7 @@ class InsertService : AccessibilityService() {
         }
     }
 
-    /** "Go Joe" fixed by hand to "Gojo": offer to add "Gojo" to the dictionary. */
+    /** "Go Joe" fixed by hand to "Gojo": learned quietly (the second time you make the same fix). */
     private fun checkForFix() {
         val l = last ?: return
         if (!Prefs(this).learnFixes) return
@@ -68,6 +68,9 @@ class InsertService : AccessibilityService() {
         w.getBoundsInScreen(r)
         return if (r.height() > 0) r.top else -1
     }
+
+    /** The text box you're in is a one-line box (search bars, game chats): what you say there is usually short. */
+    fun fieldIsOneLine(): Boolean = runCatching { focusedEditable()?.let { !it.isMultiLine } }.getOrNull() ?: false
 
     private fun focusedEditable(): AccessibilityNodeInfo? {
         val f = runCatching { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()

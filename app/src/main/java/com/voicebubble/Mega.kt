@@ -157,6 +157,34 @@ object Mega {
         if (latin >= 3 && other >= 3) mixedAt = System.currentTimeMillis()
     }
 
+    /** How many words your last few dictations in [app] had (kept per app, last 6). */
+    fun noteLength(c: Context, app: String?, text: String) {
+        val words = text.split(Regex("\\s+")).count { it.any(Char::isLetterOrDigit) }
+        if (words == 0) return
+        val k = "megaLen_" + (app ?: "?")
+        val old = sp(c).getString(k, "").orEmpty().split(',').filter { it.isNotBlank() }
+        sp(c).edit().putString(k, (old + words.toString()).takeLast(6).joinToString(",")).apply()
+    }
+
+    /**
+     * This dictation will probably be short (a word or a few): in a one-line box (search, game chat) unless you
+     * usually say long things in this app, or when what you said in this app lately was mostly short.
+     */
+    fun expectShort(c: Context, app: String?, oneLineBox: Boolean): Boolean {
+        val past = sp(c).getString("megaLen_" + (app ?: "?"), "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }
+        return shortGuess(past, oneLineBox)
+    }
+
+    fun shortGuess(past: List<Int>, oneLineBox: Boolean): Boolean {
+        val median = past.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+        return when {
+            median == null -> oneLineBox
+            past.size >= 3 && median <= 3 -> true
+            oneLineBox -> median <= 8
+            else -> false
+        }
+    }
+
     /** You mixed languages lately: Whisper (Groq) with no fixed language handles that best. */
     fun mixingNow() = System.currentTimeMillis() - mixedAt < 10 * 60_000L
 
@@ -164,7 +192,7 @@ object Mega {
     @Volatile var lastWhy = ""
 
     /** The engine to use now. */
-    fun pick(c: Context, lang: String, online: Boolean, inCall: Boolean, whisperReady: Boolean): String {
+    fun pick(c: Context, lang: String, online: Boolean, inCall: Boolean, whisperReady: Boolean, short: Boolean = false): String {
         val noisy = noisyNow()
         val weak = online && weakNet(c)
         // Online engines that can work right now, in the usual order.
@@ -180,6 +208,8 @@ object Mega {
         else if (wordsPerSecond > 3.3) online3 = online3.sortedBy { if (it == "google") 1 else 0 }
         // Learned: an engine that often went wrong for you here moves down (default ~15%).
         online3 = online3.sortedBy { badRate(c, it, noisy) ?: 0.15 }
+        // Something short (a word or a few): Google, it starts and finishes fastest. Not when mixing languages.
+        if (short && !mixingNow()) online3 = online3.sortedBy { if (it == "google") 0 else 1 }
         val offline = "parakeet".takeIf { Parakeet.ready(c) && Parakeet.supports(lang) }
         val pick = when {
             weak && offline != null && online3.firstOrNull() != "google" -> offline
@@ -191,7 +221,7 @@ object Mega {
         }
         lastWhy = listOfNotNull(if (!online) "no internet" else if (weak) "weak internet" else "good internet",
             if (noisy) "noisy" else "quiet", if (inCall) "on a call" else null, if (mixingNow()) "mixing languages" else null,
-            if (wordsPerSecond > 3.3) "fast talking" else null).joinToString(" · ")
+            if (wordsPerSecond > 3.3) "fast talking" else null, if (short) "short" else null).joinToString(" · ")
         return pick
     }
 
