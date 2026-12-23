@@ -1,246 +1,264 @@
 package com.voicebubble
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import com.voicebubble.Commands.Feature
 
 /**
- * Swipe down on the bubble: everything you can switch or choose, in four tabs, right there
- * (no app, no voice command): Talk (character, length, translation), Speech (engine, model),
- * Writing (features and word packs) and Bubble (skin, sounds…).
+ * Swipe down on the bubble: everything you can switch or choose, right there (no app, no voice command). The first tab
+ * has what changes from message to message (four round switches, who you talk like, translation); then Speech (engine,
+ * language), Writing (helpers, modes, word packs) and Bubble (skins as pictures, sounds…).
  */
 class QuickMenu(
-    private val c: Context,
+    base: Context,
     private val maxHeight: Int,
     /** Something changed: [msg] is a short note to show (or null). */
     private val changed: (msg: String?) -> Unit,
     private val close: () -> Unit,
 ) {
-    companion object { var lastTab = 0 }
+    companion object {
+        var lastTab = 0
+        private var skinTab: String? = null
+    }
 
+    private val c = Popup.themed(base)
     private val prefs = Prefs(c)
-    private val d = c.resources.displayMetrics.density
-    private fun dp(v: Int) = (v * d).toInt()
-    private val purple = Color.rgb(156, 92, 255)
-    private val chipOff = Color.rgb(44, 52, 82)
-    private val muted = Color.rgb(169, 187, 255)
+    private val p = Ui.pal(c)
+    private fun dp(v: Int) = Ui.dp(c, v)
     private val body = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-    private val tabsRow = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-    private val tabs = listOf("Talk", "Speech", "Writing", "Bubble")
+    private val scroll = ScrollView(c).apply { addView(body); isVerticalScrollBarEnabled = false }
+    private val tabsBox = FrameLayout(c)
+    private val tabs = listOf("Voice", "Speech", "Writing", "Bubble")
+    /** Lists you opened with "Show all", and how far each row was scrolled. */
+    private val open = HashSet<String>()
+    private val slid = HashMap<String, Int>()
 
     fun view(): View {
-        val panel = LinearLayout(c).apply {
+        val content = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(Color.argb(248, 22, 26, 44)) }
+            addView(tabsBox)
+            addView(scroll, LinearLayout.LayoutParams(Ui.MATCH, maxHeight).apply { topMargin = dp(4) })
         }
-        val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(TextView(c).apply {
-            text = "Quick menu"; setTextColor(Color.WHITE); textSize = 15f; typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(6), 0, 0, 0)
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(TextView(c).apply {
-            text = "✕"; setTextColor(Color.WHITE); textSize = 18f; setPadding(dp(14), dp(2), dp(8), dp(2))
-            setOnClickListener { close() }
-        })
-        panel.addView(head)
-        panel.addView(tabsRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-        panel.addView(ScrollView(c).apply { addView(body) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, maxHeight))
         render()
-        return panel
+        return Popup.panel(c, "Quick menu", content, listOf(
+            Popup.action(c, R.drawable.ui_gear, "All settings") { launch(SettingsActivity::class.java) },
+            Popup.action(c, R.drawable.ui_x, "Close") { close() },
+        ))
+    }
+
+    private fun launch(cls: Class<*>) {
+        close()
+        runCatching { c.startActivity(Intent(c, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     private fun render() {
-        tabsRow.removeAllViews()
-        tabs.forEachIndexed { i, t ->
-            val on = i == lastTab
-            tabsRow.addView(TextView(c).apply {
-                text = t; gravity = Gravity.CENTER; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (on) Color.WHITE else muted)
-                setPadding(0, dp(9), 0, dp(9))
-                background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(if (on) purple else chipOff) }
-                setOnClickListener { lastTab = i; render() }
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(5) })
-        }
+        tabsBox.removeAllViews()
+        tabsBox.addView(Ui.segmented(c, tabs, lastTab) { lastTab = it; render(); scroll.scrollTo(0, 0) })
         body.removeAllViews()
         when (lastTab) {
-            0 -> talk()
+            0 -> voice()
             1 -> speech()
             2 -> writing()
             else -> bubble()
         }
     }
 
+    private fun did() { changed(null); render() }
+
     // ---------------- building blocks ----------------
 
-    private fun title(t: String) = body.addView(TextView(c).apply {
-        text = t.uppercase(); setTextColor(muted); textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD; letterSpacing = 0.05f
-        setPadding(dp(6), dp(14), 0, dp(4))
+    private fun title(t: String, link: String? = null, onLink: () -> Unit = {}) {
+        val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(40) }
+        row.addView(Ui.text(c, t, 14f, p.muted, bold = false).apply { setPaddingRelative(dp(4), 0, 0, 0) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        if (link != null) row.addView(Ui.text(c, link, 14f, p.accentInk).apply {
+            gravity = Gravity.CENTER_VERTICAL; minHeight = dp(40); setPaddingRelative(dp(12), 0, dp(4), 0)
+            isClickable = true; Ui.ripple(c, this); setOnClickListener { onLink() }
+        })
+        body.addView(row, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(8) })
+    }
+
+    /** One line of pills you slide sideways, with the chosen one in view; "Show all" opens the whole list. */
+    private fun <T> choices(name: String, items: List<Pair<T, String>>, chosen: T, pick: (T) -> Unit) {
+        val long = items.size > 6
+        val all = name in open
+        title(name, if (!long) null else if (all) "Show less" else "Show all") { if (all) open -= name else open += name; render() }
+        val pills = items.map { (v, label) -> Popup.pill(c, label, v == chosen) { pick(v); did() } }
+        if (items.size <= 4 || all) {
+            body.addView(Popup.Flow(c).apply { pills.forEach { addView(it) } }, Ui.lp(c))
+            return
+        }
+        val line = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        pills.forEachIndexed { i, v -> line.addView(v, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { if (i > 0) marginStart = dp(8) }) }
+        val h = HorizontalScrollView(c).apply {
+            isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); addView(line)
+            setOnScrollChangeListener { _, x, _, _, _ -> slid[name] = x }
+        }
+        body.addView(h, Ui.lp(c))
+        val at = items.indexOfFirst { it.first == chosen }
+        val was = slid[name]
+        h.post { h.scrollTo(was ?: if (at > 1) (line.getChildAt(at).left - dp(40)) else 0, 0) }
+    }
+
+    /** On/off rows together in one box. */
+    private fun switches(vararg rows: Triple<String, Boolean, (Boolean) -> Unit>) = box(rows.map { (label, on, set) ->
+        LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(52)
+            setPaddingRelative(dp(16), dp(6), dp(12), dp(6))
+            addView(Ui.text(c, label, 15f, p.ink, bold = false), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            val sw = Ui.switch(c, label, on) { set(it); changed(null) }
+            addView(sw)
+            isClickable = true; Ui.ripple(c, this); setOnClickListener { sw.toggle() }
+        }
     })
 
-    /** Chips, three to a row; the chosen one is purple. */
-    private fun <T> choices(items: List<Pair<T, String>>, chosen: T, pick: (T) -> Unit) {
-        items.chunked(3).forEach { row ->
-            val line = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-            row.forEachIndexed { i, (value, label) ->
-                val on = value == chosen
-                line.addView(TextView(c).apply {
-                    text = label; gravity = Gravity.CENTER; textSize = 13f; maxLines = 2
-                    setTextColor(Color.WHITE)
-                    if (on) typeface = Typeface.DEFAULT_BOLD
-                    setPadding(dp(6), dp(9), dp(6), dp(9))
-                    background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(if (on) purple else chipOff) }
-                    setOnClickListener { pick(value); render() }
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(5) })
-            }
-            repeat(3 - row.size) { line.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f)) }
-            body.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5) })
+    private fun box(rows: List<View>) = body.addView(LinearLayout(c).apply {
+        orientation = LinearLayout.VERTICAL
+        background = Ui.rounded(p.track, dp(20).toFloat()); clipToOutline = true
+        rows.forEachIndexed { i, r ->
+            if (i > 0) addView(View(c).apply { setBackgroundColor(p.card) }, LinearLayout.LayoutParams(Ui.MATCH, dp(1)).apply { marginStart = dp(16) })
+            addView(r, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
         }
-    }
+    }, Ui.lp(c))
 
-    /** An on/off row. */
-    private fun toggle(label: String, on: Boolean, set: (Boolean) -> Unit) {
-        val row = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(10), dp(10))
-            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(chipOff) }
-            setOnClickListener { set(!on); changed("$label ${if (!on) "on" else "off"}"); render() }
-        }
-        row.addView(TextView(c).apply { text = label; setTextColor(Color.WHITE); textSize = 14f },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(TextView(c).apply {
-            text = if (on) "ON" else "OFF"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-            setTextColor(if (on) Color.WHITE else muted)
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(if (on) purple else Color.rgb(30, 36, 60)) }
-        })
-        body.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5) })
-    }
+    private fun feature(f: Feature, label: String = f.title) =
+        Triple<String, Boolean, (Boolean) -> Unit>(label, Features.isOn(c, f)) { Features.set(c, f, it) }
+    private fun switch(label: String, on: Boolean, set: (Boolean) -> Unit) = Triple(label, on, set)
 
-    private fun feature(f: Feature, label: String = f.title) = toggle(label, Features.isOn(c, f)) { Features.set(c, f, it) }
+    /** A round switch with its name under it, like the phone's own quick settings. */
+    private fun round(res: Int, label: String, on: Boolean, set: (Boolean) -> Unit): View = LinearLayout(c).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+        addView(FrameLayout(c).apply {
+            background = Ui.rounded(if (on) p.accent else if (Ui.isDark(c)) 0xFF2D3350.toInt() else p.track, dp(28).toFloat())
+            addView(Ui.icon(c, res, if (on) Color.WHITE else p.muted), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(dp(56), dp(56)))
+        addView(Ui.text(c, label, 13f, if (on) p.ink else p.muted, bold = false).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
+        isClickable = true; contentDescription = "$label, ${if (on) "on" else "off"}"
+        setOnClickListener { set(!on); did() }
+    }
 
     // ---------------- tabs ----------------
 
-    private fun talk() {
-        title("Talk like")
-        val mine = Characters.custom(c).keys.sorted()
-        val recent = prefs.recentPersonas
-        val all = (recent + mine + Characters.presets).distinct()
-        choices(listOf<Pair<String?, String>>(null to "Normal") + all.map { it to (if (it in mine) "★ $it" else it) }, prefs.persona) {
-            prefs.persona = it
-            changed(if (it == null) "Normal voice" else "Talking like $it")
-        }
-        title("Character intensity")
-        choices(listOf(0 to "Low", 1 to "Medium", 2 to "Intense", 3 to "Extreme"), prefs.charIntensity) {
-            prefs.charIntensity = it; changed("Intensity: ${listOf("Low", "Medium", "Intense", "Extreme")[it]}")
-        }
-        title("AI text length")
-        choices(Ai.lengths.map { it.first to it.second.replace(" (AI decides)", "") }, prefs.aiLength) {
-            prefs.aiLength = it; changed("Length: ${Ai.lengthName(it)}")
-        }
-        title("Translate into")
-        val langs = listOf(null, "English", "Hebrew", "Spanish", "French", "German", "Arabic", "Russian", "Portuguese", "Italian", "Japanese")
-        choices(langs.map { it to (it ?: "Off") }, prefs.translateTo) {
-            prefs.translateTo = it; changed(if (it == null) "Translation off" else "Translating into $it")
-        }
-        title("Options")
-        toggle("Instant characters (no AI)", prefs.instantChars) { prefs.instantChars = it }
-        toggle("Instant Royal English (no AI)", prefs.instantRoyal) { prefs.instantRoyal = it }
-        toggle("AI fixes mistakes", prefs.aiFix) { prefs.aiFix = it }
-    }
+    private fun voice() {
+        val line = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            round(R.drawable.ui_quiet, "Quiet voice", prefs.quietVoice) { prefs.quietVoice = it },
+            round(R.drawable.ui_wand, "Fix mistakes", prefs.aiFix) { prefs.aiFix = it },
+            round(R.drawable.ui_type, "Caps lock", prefs.capsLock) { prefs.capsLock = it },
+            round(R.drawable.ui_bell, "Sounds", Features.isOn(c, Feature.SOUNDS)) { Features.set(c, Feature.SOUNDS, it) },
+        ).forEach { line.addView(it, LinearLayout.LayoutParams(0, Ui.WRAP, 1f)) }
+        body.addView(line, Ui.lp(c, 14))
 
-    private fun modes() {
-        val all = Modes.all(c)
-        if (all.isEmpty()) return
-        title("Mode")
-        choices(listOf<Pair<String?, String>>(null to "Off") + all.map { it.id to "${it.icon} ${it.name}" }, Modes.activeId(c)) { id ->
-            val m = Modes.byId(c, id)
-            if (m == null) Modes.deactivate(c) else Modes.activate(c, m)
-            changed(m?.let { "${it.icon} ${it.name} on" } ?: "Mode off")
-        }
+        val mine = Characters.custom(c).keys.sorted()
+        val all = (prefs.recentPersonas + mine + Characters.presets).distinct()
+        choices("Talk like", listOf<Pair<String?, String>>(null to "Normal") + all.map { it to it }, prefs.persona) { prefs.persona = it }
+        if (prefs.persona != null) choices("How strong", listOf(0 to "Low", 1 to "Medium", 2 to "Intense", 3 to "Extreme"), prefs.charIntensity) { prefs.charIntensity = it }
+        val langs = listOf(null, "English", "Hebrew", "Spanish", "French", "German", "Arabic", "Russian", "Portuguese", "Italian", "Japanese")
+        choices("Translate into", langs.map { it to (it ?: "Off") }, prefs.translateTo) { prefs.translateTo = it }
+        choices("AI text length", Ai.lengths.map { it.first to it.second.replace(" (AI decides)", "") }, prefs.aiLength) { prefs.aiLength = it }
+        title("Without AI")
+        switches(
+            switch("Instant characters", prefs.instantChars) { prefs.instantChars = it },
+            switch("Instant Royal English", prefs.instantRoyal) { prefs.instantRoyal = it },
+        )
     }
 
     private fun speech() {
         val whisper = Models.shown().filter { Models.isDownloaded(c, it) }
         val live = Live.models.filter { Live.isDownloaded(c, it) }
-        title("Engine")
+        title("Engine", "Set up") { launch(ModelActivity::class.java) }
         val engines = listOfNotNull(
-            "mega" to "Mega (best one by itself)",
-            ("deepgram" to "Deepgram").takeIf { Deepgram.hasKey(c) },
-            ("cloud" to "Groq").takeIf { Cloud.hasKey(c) },
-            ("google" to "Google (like Gboard)").takeIf { GoogleSpeech.available(c) },
-            ("parakeet" to "Parakeet (offline)").takeIf { Parakeet.ready(c) },
-            ("whisper" to "Whisper (on the phone)").takeIf { whisper.isNotEmpty() },
-            ("live" to "Live (types as you talk)").takeIf { live.isNotEmpty() },
+            Triple("mega", "Mega", "Picks the best one for each message"),
+            Triple("deepgram", "Deepgram", "Text appears as you talk").takeIf { Deepgram.hasKey(c) },
+            Triple("cloud", "Groq", "Very accurate, mixes languages").takeIf { Cloud.hasKey(c) },
+            Triple("google", "Google", "Fast, like Gboard").takeIf { GoogleSpeech.available(c) },
+            Triple("parakeet", "Parakeet", "Works offline").takeIf { Parakeet.ready(c) },
+            Triple("whisper", "Whisper", "Stays on the phone").takeIf { whisper.isNotEmpty() },
+            Triple("live", "Live", "Types as you talk, on the phone").takeIf { live.isNotEmpty() },
         )
-        choices(engines, prefs.engine) { prefs.engine = it; changed(engines.firstOrNull { e -> e.first == it }?.second) }
-        title("Language you speak")
-        choices(Langs.all.take(10), prefs.lang) { prefs.lang = it; changed(Langs.all.firstOrNull { l -> l.first == it }?.second) }
-        if (prefs.engine == "whisper" && whisper.isNotEmpty()) {
-            title("Whisper model")
-            choices(whisper.map { it.id to it.title.substringBefore(" (") }, prefs.modelId) {
-                prefs.modelId = it; changed("Model: ${Models.byId(it).title.substringBefore(" (")}")
+        box(engines.map { (id, name, about) ->
+            val on = prefs.engine == id
+            LinearLayout(c).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(58)
+                setPaddingRelative(dp(16), dp(8), dp(16), dp(8))
+                if (on) setBackgroundColor(p.accentSoft)
+                addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(Ui.text(c, name, 15f, if (on) p.accentInk else p.ink))
+                    addView(Ui.text(c, about, 13f, p.muted, bold = false))
+                }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+                if (on) addView(Ui.icon(c, R.drawable.ui_check, p.accentInk), LinearLayout.LayoutParams(dp(22), dp(22)))
+                isClickable = true; isSelected = on; Ui.ripple(c, this)
+                setOnClickListener { prefs.engine = id; did() }
             }
-        }
-        if (prefs.engine == "live" && live.isNotEmpty()) {
-            title("Live model")
-            choices(live.map { it.id to it.title }, prefs.liveModelId) { prefs.liveModelId = it; changed("Live: ${Live.byId(it).title}") }
-        }
-        title("Options")
-        if (prefs.engine == "live") {
-            toggle("Whisper checks the final text", prefs.liveFinalWhisper) { prefs.liveFinalWhisper = it }
-            toggle("Type while I talk (Live)", prefs.typeWhileTalking) { prefs.typeWhileTalking = it }
-        }
-        if (prefs.engine == "mega") toggle("Double-check (Mega Best)", with(Mega) { c.megaBest }) { on -> with(Mega) { c.megaBest = on } }
-        feature(Feature.EXTRA, "Extra accuracy (slower)")
+        })
+        choices("Language you speak", Langs.all.take(10), prefs.lang) { prefs.lang = it }
+        if (prefs.engine == "whisper" && whisper.isNotEmpty())
+            choices("Whisper model", whisper.map { it.id to it.title.substringBefore(" (") }, prefs.modelId) { prefs.modelId = it }
+        if (prefs.engine == "live" && live.isNotEmpty())
+            choices("Live model", live.map { it.id to it.title }, prefs.liveModelId) { prefs.liveModelId = it }
+        title("Accuracy")
+        switches(*listOfNotNull(
+            switch("Whisper checks the final text", prefs.liveFinalWhisper) { prefs.liveFinalWhisper = it }.takeIf { prefs.engine == "live" },
+            switch("Type while I talk", prefs.typeWhileTalking) { prefs.typeWhileTalking = it }.takeIf { prefs.engine == "live" },
+            switch("Double-check every message", with(Mega) { c.megaBest }) { on -> with(Mega) { c.megaBest = on } }.takeIf { prefs.engine == "mega" },
+            feature(Feature.EXTRA, "Extra accuracy (slower)"),
+        ).toTypedArray())
     }
 
     private fun writing() {
-        body.addView(TextView(c).apply {
-            text = "📖  What can I say?  (all commands)"; setTextColor(Color.WHITE); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(purple) }
-            setOnClickListener {
-                runCatching { c.startActivity(android.content.Intent(c, CommandsActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-        modes()
-        title("Writing helpers")
-        feature(Feature.COMMANDS, "Voice commands (new line, comma…)")
-        feature(Feature.EMOJI)
-        feature(Feature.FILLER)
-        feature(Feature.NUMBERS)
-        feature(Feature.CAPS, "Caps lock")
-        title("Word packs")
-        feature(Feature.PACK_JJK)
-        feature(Feature.PACK_TOBY)
-        feature(Feature.PACK_GENZ)
-        title("Chat")
-        toggle("Roblox-safe words", prefs.robloxSafe) { prefs.robloxSafe = it }
-        title("Length limit (all apps)")
-        choices(listOf(0 to "Off", 100 to "100", 150 to "150", 200 to "200", 280 to "280", 500 to "500"), prefs.maxChars) {
-            prefs.maxChars = it; changed(if (it == 0) "No length limit" else "Longest message: $it characters")
+        body.addView(Ui.secondary(c, "What can I say?", R.drawable.ui_help) { launch(CommandsActivity::class.java) }, Ui.lp(c, 12))
+        val modes = Modes.all(c)
+        if (modes.isNotEmpty()) choices("Mode", listOf<Pair<String?, String>>(null to "Off") + modes.map { it.id to "${it.icon} ${it.name}" }, Modes.activeId(c)) { id ->
+            val m = Modes.byId(c, id)
+            if (m == null) Modes.deactivate(c) else Modes.activate(c, m)
         }
+        title("While you talk")
+        switches(feature(Feature.COMMANDS, "\u201cNew line\u201d, \u201ccomma\u201d and other commands"), feature(Feature.EMOJI, "Emoji by name"),
+            feature(Feature.FILLER, "Remove um and uh"), feature(Feature.NUMBERS, "Numbers and dates as digits"),
+            switch("Roblox-safe words", prefs.robloxSafe) { prefs.robloxSafe = it })
+        choices("Longest message", listOf(0 to "No limit", 100 to "100", 150 to "150", 200 to "200", 280 to "280", 500 to "500"), prefs.maxChars) { prefs.maxChars = it }
+        title("Word packs")
+        switches(feature(Feature.PACK_JJK, "Jujutsu Kaisen"), feature(Feature.PACK_TOBY, "Deltarune and Undertale"), feature(Feature.PACK_GENZ, "Gen Z slang"))
     }
 
     private fun bubble() {
-        title("Skin")
-        choices(Skins.all(c).map { it.id to it.title }, Skins.byId(c, prefs.skin).id) { prefs.skin = it; changed("Skin: ${Skins.byId(c, it).title}") }
-        title("Options")
-        feature(Feature.SOUNDS)
-        feature(Feature.VIBRATION)
-        toggle("Live text next to the bubble", prefs.liveText) { prefs.liveText = it }
-        toggle("Mic on every skin", prefs.micOnAll) { prefs.micOnAll = it }
-        toggle("Detailed skins (off = simple)", prefs.skinDetail) { prefs.skinDetail = it }
-        toggle("Animated skins", prefs.animSkins) { prefs.animSkins = it }
-        feature(Feature.ONLY_TYPING, "Only while typing")
-        toggle("Sit right above the keyboard", prefs.dockAboveKeyboard) { prefs.dockAboveKeyboard = it; prefs.dockLift = 0 }
+        val all = Skins.all(c)
+        val now = Skins.byId(c, prefs.skin)
+        val kinds = listOf("characters" to "Characters", "themes" to "Themes", "fun" to "Fun", "basic" to "Basic", "mine" to "Mine")
+            .filter { k -> all.any { it.category == k.first } }
+        val kind = skinTab?.takeIf { t -> kinds.any { it.first == t } } ?: now.category.takeIf { t -> kinds.any { it.first == t } } ?: kinds.first().first
+        choices("Skin", kinds, kind) { skinTab = it }
+        val list = all.filter { it.category == kind }
+        list.chunked(4).forEach { four ->
+            val line = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+            four.forEach { s ->
+                val on = s.id == now.id
+                line.addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(2), dp(8), dp(2), dp(8))
+                    if (on) background = Ui.rounded(p.accentSoft, dp(18).toFloat())
+                    addView(BubbleView(c).apply { animated = false; skin = s; alpha = 1f }, LinearLayout.LayoutParams(dp(58), dp(58)))
+                    addView(Ui.text(c, s.title, 12f, if (on) p.accentInk else p.muted, bold = false).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                    isClickable = true; isSelected = on; contentDescription = "${s.title} skin"
+                    Ui.ripple(c, this); setOnClickListener { prefs.skin = s.id; did() }
+                }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            }
+            repeat(4 - four.size) { line.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f)) }
+            body.addView(line, Ui.lp(c, 6))
+        }
+        title("Look")
+        switches(switch("Detailed skins", prefs.skinDetail) { prefs.skinDetail = it }, switch("Animated skins", prefs.animSkins) { prefs.animSkins = it },
+            switch("Mic on every skin", prefs.micOnAll) { prefs.micOnAll = it })
+        title("Behaviour")
+        switches(switch("Show my words as I talk", prefs.liveText) { prefs.liveText = it }, feature(Feature.VIBRATION),
+            feature(Feature.ONLY_TYPING, "Hide when I'm not typing"),
+            switch("Sit right above the keyboard", prefs.dockAboveKeyboard) { prefs.dockAboveKeyboard = it; prefs.dockLift = 0 })
     }
 }

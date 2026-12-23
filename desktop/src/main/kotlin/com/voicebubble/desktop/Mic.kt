@@ -1,5 +1,6 @@
 package com.voicebubble.desktop
 
+import com.voicebubble.Quiet
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
@@ -37,19 +38,23 @@ class Mic {
     private var thread: Thread? = null
 
     /** Starts listening. Throws when there's no microphone. */
-    fun start() {
+    fun start(quiet: Boolean = false) {
         val l = open()
         line = l; size = 0; running = true
         l.start()
         thread = Thread({
             val buf = ByteArray(RATE / 10 * 2)
+            val boost = if (quiet) Quiet.Boost(RATE) else null
+            val pcm = ShortArray(RATE / 10)
             while (running) {
                 val n = l.read(buf, 0, buf.size)
                 if (n <= 0) continue
                 var sum = 0.0
+                for (i in 0 until n / 2) pcm[i] = ((buf[2 * i + 1].toInt() shl 8) or (buf[2 * i].toInt() and 0xFF)).toShort()
+                boost?.apply(pcm, n / 2)
                 synchronized(this) {
                     for (i in 0 until n / 2) {
-                        val v = ((buf[2 * i + 1].toInt() shl 8) or (buf[2 * i].toInt() and 0xFF)).toShort() / 32768f
+                        val v = pcm[i] / 32768f
                         if (size >= MAX) break
                         if (size >= samples.size) samples = samples.copyOf(minOf(MAX, samples.size * 2))
                         samples[size++] = v

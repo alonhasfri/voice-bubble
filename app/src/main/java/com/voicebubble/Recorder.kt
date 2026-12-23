@@ -21,10 +21,16 @@ class Recorder {
     private var data = ShortArray(RATE * 30)
     private var size = 0
     var onMaxReached: (() -> Unit)? = null
+    private var boost: Quiet.Boost? = null
+    /** Loudest moment of the real sound, before any boost (0..1). */
+    @Volatile var rawPeak = 0f
+        private set
 
     /** Throws if the microphone can't be opened (no permission, or another app holds it). */
     @SuppressLint("MissingPermission")
-    fun start() {
+    fun start(quiet: Boolean = false) {
+        boost = if (quiet) Quiet.Boost(RATE) else null
+        rawPeak = 0f
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
@@ -48,6 +54,10 @@ class Recorder {
             while (running) {
                 val n = rec.read(buf, 0, buf.size)
                 if (n <= 0) continue
+                var raw = 0.0
+                for (i in 0 until n) { val v = buf[i] / 32768.0; raw += v * v }
+                rawPeak = maxOf(rawPeak, sqrt(raw / n).toFloat())
+                boost?.apply(buf, n)
                 synchronized(this) {
                     if (size + n > data.size) data = data.copyOf(maxOf(data.size * 2, size + n))
                     System.arraycopy(buf, 0, data, size, n)

@@ -4,7 +4,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.RadioButton
 import android.widget.TextView
 
 /** Pick the speech model and download it (once). */
@@ -93,7 +92,7 @@ class ModelActivity : Screen() {
                 addView(Ui.note(this@ModelActivity, pm.detail + ". Used by itself when there's no internet, or on a phone call " +
                     "(Google speech can't listen during calls). Tap to use it all the time.").apply { setPaddingRelative(0, dp(3), 0, 0) })
             }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-            head.addView(RadioButton(this).apply { isChecked = chosen; isClickable = false })
+            head.addView(Ui.radio(this, chosen))
             card.addView(head)
             card.addView(Ui.text(this, if (have) "✓ Downloaded · ready as your backup" else "Not downloaded · ${pm.bytes / 1_000_000} MB (download on Wi-Fi)", 13f,
                 if (have) p.good else p.muted).apply { setPaddingRelative(dp(46), dp(6), 0, 0) })
@@ -153,7 +152,7 @@ class ModelActivity : Screen() {
                 addView(Ui.text(this@ModelActivity, m.detail, 13f, p.muted, bold = false))
             }
             head.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-            head.addView(RadioButton(this).apply { isChecked = chosen; isClickable = false })
+            head.addView(Ui.radio(this, chosen))
             card.addView(head)
             card.addView(Ui.text(this, if (have) "✓ Downloaded" else "Not downloaded · ${m.bytes / 1_000_000} MB", 13f,
                 if (have) p.good else p.muted).apply { setPaddingRelative(dp(46), dp(6), 0, 0) })
@@ -215,7 +214,7 @@ class ModelActivity : Screen() {
                     else -> " · too heavy for your phone"
                 }, 13f, p.muted, bold = false))
             }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-            head.addView(RadioButton(this).apply { isChecked = chosen; isClickable = false })
+            head.addView(Ui.radio(this, chosen))
             card.addView(head)
             card.addView(Ui.text(this, if (have) "✓ Downloaded" else "Not downloaded · ${lm.bytes / 1_000_000} MB", 13f,
                 if (have) p.good else p.muted).apply { setPaddingRelative(dp(46), dp(6), 0, 0) })
@@ -289,7 +288,7 @@ class ModelActivity : Screen() {
             addView(Ui.note(this@ModelActivity, sub).apply { setPaddingRelative(0, dp(3), 0, 0) })
         }
         head.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        head.addView(RadioButton(this).apply { isChecked = chosen; isClickable = false; isEnabled = enabled })
+        head.addView(Ui.radio(this, chosen).apply { isEnabled = enabled; if (!enabled) alpha = 0.4f })
         card.addView(head)
         if (enabled) { card.isClickable = true; Ui.ripple(this, card); card.setOnClickListener { if (!chosen) pick() } }
         return card

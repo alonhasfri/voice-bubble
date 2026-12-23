@@ -20,6 +20,7 @@ object Commands {
         ONLY_TYPING("Only while typing", listOf("only while typing", "hide when not typing")),
         EXTRA("Extra accuracy", listOf("extra accuracy", "accuracy")),
         SOUNDS("Sounds", listOf("sounds", "sound", "sound effects")),
+        QUIET("Quiet voice", listOf("quiet voice", "quiet", "whisper", "whispering", "whisper voice")),
         VIBRATION("Vibration", listOf("vibration", "vibrate", "haptics")),
         PACK_JJK("Jujutsu Kaisen words", listOf("jjk", "jujutsu kaisen", "jujutsu", "jjk mode", "jjk pack")),
         PACK_TOBY("Deltarune & Undertale words", listOf("deltarune", "undertale", "deltarune and undertale", "toby fox")),
@@ -201,6 +202,10 @@ object Commands {
                 if (what == "translating" || what == "translation") return Cmd.Translate(null)
                 feature(what)?.let { return Cmd.Toggle(it, on) }
             }
+        // "quiet voice", "quiet voice on", "whisper mode off".
+        Regex("^(?:quiet voice|quiet mode|whisper mode)( on| off)?$").find(n)?.let { m ->
+            if (modeNames().none { it.equals("quiet", true) || it.equals("whisper", true) }) return Cmd.Toggle(Feature.QUIET, m.groupValues[1] != " off")
+        }
         // Your modes: "school mode", "start gaming mode", "stop school mode", "mode off" / "no mode".
         if (Regex("^(?:(?:stop|end|exit|leave|turn off|disable|cancel) (?:the )?(?:mode|modes)|(?:mode|modes) off|no (?:mode|modes))$").matches(n))
             return Cmd.Mode(null, false)

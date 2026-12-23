@@ -204,3 +204,45 @@ class MegaShortTest {
         org.junit.Assert.assertFalse(Mega.shortGuess(listOf(1, 9, 14), false))
     }
 }
+
+class QuietTest {
+    private val r = java.util.Random(7)
+    /** Noise at [room], with words (louder noise, like a whisper) at [voice]: half a second on, 0.3 off. */
+    private fun sound(room: Double, voice: Double, sec: Int = 4) = ShortArray(16000 * sec) { i ->
+        val on = voice > 0 && (i / 1600) % 8 < 5
+        (r.nextGaussian() * (if (on) voice else room) * 32768).toInt().coerceIn(-32768, 32767).toShort()
+    }
+    private fun boosted(s: ShortArray): FloatArray {
+        val b = Quiet.Boost(); val buf = ShortArray(1600); val out = FloatArray(s.size)
+        for (k in 0 until s.size / 1600) {
+            System.arraycopy(s, k * 1600, buf, 0, 1600); b.apply(buf, 1600)
+            for (i in 0 until 1600) out[k * 1600 + i] = buf[i] / 32768f
+        }
+        return out
+    }
+    private fun raw(s: ShortArray) = FloatArray(s.size) { s[it] / 32768f }
+
+    @org.junit.Test fun whisperIsHeardAndLouder() {
+        val w = sound(0.0008, 0.005)
+        org.junit.Assert.assertFalse(hasSpeech(raw(w)))           // before: "Didn't hear anything"
+        val out = boosted(w)
+        org.junit.Assert.assertTrue(Quiet.hasSoftSpeech(raw(w)))
+        org.junit.Assert.assertTrue(Quiet.hasSoftSpeech(out))
+        org.junit.Assert.assertTrue(Audio.frameRms(out).maxOrNull()!! > 0.04f)
+        org.junit.Assert.assertTrue(Audio.trimSilence(out).size > 16000 * 2)
+    }
+    @org.junit.Test fun silenceIsStillSilence() {
+        org.junit.Assert.assertFalse(Quiet.hasSoftSpeech(boosted(sound(0.0008, 0.0))))
+        org.junit.Assert.assertFalse(Quiet.hasSoftSpeech(boosted(sound(0.01, 0.0))))
+    }
+    @org.junit.Test fun loudVoiceDoesntClip() {
+        val out = boosted(sound(0.001, 0.12))
+        org.junit.Assert.assertTrue(out.takeLast(32000).count { Math.abs(it) > 0.98f } < 320)
+    }
+    @org.junit.Test fun voiceCommand() {
+        for (t in listOf("bubble, turn on quiet voice", "bubble, enable whisper mode", "bubble, quiet voice", "bubble, quiet voice on")) {
+            val c = Commands.parse(t, "bubble")
+            org.junit.Assert.assertTrue("$t: $c", c.toString().contains("QUIET"))
+        }
+    }
+}

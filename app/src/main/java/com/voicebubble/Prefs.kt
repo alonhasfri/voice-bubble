@@ -100,6 +100,10 @@ class Prefs(private val ctx: Context) {
     var haptics: Boolean
         get() = p.getBoolean("haptics", true)
         set(v) = p.edit().putBoolean("haptics", v).apply()
+    /** Quiet voice: boosts soft speech and whispering (see [Quiet]). */
+    var quietVoice: Boolean
+        get() = p.getBoolean("quietVoice", false)
+        set(v) = p.edit().putBoolean("quietVoice", v).apply()
     /** While a keyboard is open, sit right above it (instead of where you left it). */
     var dockAboveKeyboard: Boolean
         get() = p.getBoolean("dock", true)

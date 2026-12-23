@@ -5,7 +5,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.RadioButton
 
 /** Style tab: how your words are written in each kind of app, with live examples. */
 class StylesActivity : Screen() {
@@ -53,7 +52,7 @@ class StylesActivity : Screen() {
             titles.addView(Ui.text(this, s.title, 18f, p.ink))
             titles.addView(Ui.text(this, s.subtitle, 13f, p.muted, bold = false))
             head.addView(titles, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-            head.addView(RadioButton(this).apply { isChecked = sel; isClickable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
+            head.addView(Ui.radio(this, sel))
             c.addView(head)
 
             // Example bubble, like a chat message.

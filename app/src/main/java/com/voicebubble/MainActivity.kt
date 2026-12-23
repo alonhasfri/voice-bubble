@@ -67,7 +67,7 @@ class MainActivity : Screen() {
         intent.getStringExtra("section")?.let { renderSection(it); return }
 
         val page = Ui.page(this)
-        page.addView(Ui.header(this, "Voice Bubble", gear = true, sub = "Your voice, everywhere."))
+        page.addView(Ui.header(this, "Voice Bubble", gear = true))
 
         update?.let { r -> page.addView(updateCard(r), Ui.lp(this, 16)) }
         page.addView(hero(), Ui.lp(this, 16))
@@ -155,7 +155,7 @@ class MainActivity : Screen() {
     private fun titleRow(title: String, link: String, onLink: () -> Unit) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         setPaddingRelative(dp(4), 0, dp(4), 0)
-        addView(Ui.text(this@MainActivity, title, 18f, p.ink), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        addView(Ui.display(this@MainActivity, title, 19f, p.ink), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         addView(Ui.text(this@MainActivity, link, 14f, p.accentInk).apply {
             setPaddingRelative(dp(10), dp(10), dp(4), dp(10)); isClickable = true; Ui.ripple(this@MainActivity, this)
             setOnClickListener { onLink() }
@@ -228,10 +228,9 @@ class MainActivity : Screen() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEachIndexed { i, t ->
                 val card = Ui.card(this).apply {
-                    setPaddingRelative(dp(14), dp(14), dp(14), dp(14))
-                    minimumHeight = dp(112)
-                    addView(Ui.tile(this@MainActivity, t.icon, t.tone, 36, 20))
-                    addView(Ui.text(this@MainActivity, t.title, 16f, p.ink).apply { setPaddingRelative(0, dp(12), 0, 0); maxLines = 1 })
+                    setPaddingRelative(dp(16), dp(16), dp(14), dp(16))
+                    addView(Ui.icon(this@MainActivity, t.icon, p.accentInk), LinearLayout.LayoutParams(dp(24), dp(24)))
+                    addView(Ui.text(this@MainActivity, t.title, 16f, p.ink).apply { setPaddingRelative(0, dp(14), 0, 0); maxLines = 1 })
                     addView(Ui.text(this@MainActivity, t.value, 13f, p.muted, bold = false).apply {
                         maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPaddingRelative(0, dp(2), 0, 0)
                     })
@@ -285,49 +284,27 @@ class MainActivity : Screen() {
             }.setNegativeButton("Cancel", null).show()
     }
 
+    /** Your own bubble, as big as it gets: tap it (or the button) to turn voice typing on or off. */
     private fun hero(): View {
         val on = BubbleService.running
         val ready = Setup.readyToStart(this)
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPaddingRelative(dp(20), dp(20), dp(20), dp(20))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                if (on) intArrayOf(0xFF3B2F8F.toInt(), 0xFF5B47D6.toInt()) else intArrayOf(0xFF242940.toInt(), 0xFF2E3450.toInt())
-            ).apply { cornerRadius = dp(24).toFloat() }
-            clipToOutline = true
-        }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(Ui.text(this, "Floating microphone", 20f, 0xFFFFFFFF.toInt()))
-        col.addView(Ui.text(this, if (on) "On · ready to type anywhere" else "Off", 14f, 0xE6FFFFFF.toInt()).apply { setPaddingRelative(0, dp(2), 0, 0) })
-        statusLine = Ui.text(this, "", 13f, 0xE6FFFFFF.toInt(), bold = false).apply { setPaddingRelative(0, dp(2), 0, 0) }
-        col.addView(statusLine)
-        top.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-
-        // Big round switch.
-        val knob = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(if (on) 0xFFFFFFFF.toInt() else 0x22FFFFFF)
-                setStroke(dp(2), 0x66FFFFFF)
-            }
-            addView(Ui.icon(this@MainActivity, R.drawable.ui_mic, if (on) 0xFF7564F5.toInt() else 0xFFFFFFFF.toInt()),
-                FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
+        val prefs = Prefs(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        val stage = FrameLayout(this)
+        stage.addView(WaveView(this, on), FrameLayout.LayoutParams(Ui.MATCH, dp(84), Gravity.CENTER))
+        stage.addView(BubbleView(this).apply {
+            skin = Skins.byId(this@MainActivity, prefs.skin); animated = prefs.animSkins && on; alpha = if (on) 1f else 0.6f
             isClickable = true; isFocusable = true
-            contentDescription = if (on) "Turn the floating microphone off" else "Turn the floating microphone on"
-            Ui.ripple(this@MainActivity, this); clipToOutline = true
+            contentDescription = if (on) "Turn the bubble off" else "Turn the bubble on"
             setOnClickListener { toggleBubble() }
-        }
-        top.addView(knob, LinearLayout.LayoutParams(dp(64), dp(64)))
-        card.addView(top)
-
-        card.addView(Ui.button(this, if (on) "Turn off" else if (ready) "Start voice typing" else "Finish setup to start",
-            if (on) R.drawable.ui_x else R.drawable.ui_mic,
-            if (on) 0x26FFFFFF else 0xFF7564F5.toInt(), 0xFFFFFFFF.toInt(), heightDp = 50) { toggleBubble() },
-            Ui.lp(this, 18))
-        card.addView(Ui.text(this, "Tap the bubble to talk · tap again to finish · hold to cancel",
-            13f, 0xCCFFFFFF.toInt(), bold = false).apply { setPaddingRelative(0, dp(10), 0, 0); gravity = Gravity.CENTER })
-        return card
+        }, FrameLayout.LayoutParams(dp(124), dp(124), Gravity.CENTER))
+        col.addView(stage, LinearLayout.LayoutParams(Ui.MATCH, dp(132)))
+        col.addView(Ui.display(this, if (on) "Voice typing is on" else "Voice typing is off", 22f, p.ink).apply { gravity = Gravity.CENTER }, Ui.lp(this, 8))
+        statusLine = Ui.text(this, "", 14f, p.muted, bold = false).apply { gravity = Gravity.CENTER }
+        col.addView(statusLine, Ui.lp(this, 3))
+        val label = if (on) "Turn off" else if (ready) "Start voice typing" else "Finish setup to start"
+        col.addView(if (on) Ui.secondary(this, label) { toggleBubble() } else Ui.primary(this, label, R.drawable.ui_mic) { toggleBubble() }, Ui.lp(this, 16))
+        return col
     }
 
     private fun updateStatusLine() {
@@ -339,7 +316,7 @@ class MainActivity : Screen() {
             InsertService.isOn || (prefs.keyboardVerified && !prefs.keyboardBroken) ->
                 if (BubbleService.keyboardNow) "Keyboard open · bubble showing" else "Hidden until a keyboard opens"
             prefs.keyboardBroken -> "Always on screen (keyboard detection doesn't work on this phone)"
-            else -> "On screen · tap the Try it box once to finish setting up \"only while typing\""
+            else -> "Always on screen for now"
         }
     }
 
@@ -383,7 +360,7 @@ class MainActivity : Screen() {
             },
         )
         rows += Ui.row(this, R.drawable.ui_globe, "teal", "Language I speak", value = langName(prefs.lang),
-            sub = "\"Same as my keyboard\": English keyboard → English, Hebrew keyboard → Hebrew") { pickLanguage() }
+            sub = "Can follow your keyboard") { pickLanguage() }
         rows += Ui.switchRow(this, R.drawable.ui_layout, "blue", "Only while typing",
             "Show the bubble only when a keyboard is open", prefs.onlyWithKeyboard) { on ->
             prefs.onlyWithKeyboard = on; refreshBubble(); updateStatusLine()
@@ -465,17 +442,7 @@ class MainActivity : Screen() {
             startActivity(Intent(this@MainActivity, CommandsActivity::class.java))
         }, Ui.lp(this@MainActivity, 10))
         addView(Ui.note(this@MainActivity,
-            "Say it first (or after what you dictated) to give a command:\n" +
-            "• \"$w, enable numbers and dates\" / \"…disable filler remover\"\n" +
-            "• \"$w, rewrite, make this more polite\" / \"…make this shorter\"\n" +
-            "• \"$w, translate to Spanish\" / \"…stop translating\"\n" +
-            "• \"$w, reply\" / \"…reply in gen z\" / \"…reply like Gojo, saying I'm late\"\n" +
-            "• \"$w, summarise\" (the chat on screen)\n" +
-            "• \"$w, make me sound like a royal\" / \"…talk like Rouxls Kaard from now on\" / \"…talk normally\"\n" +
-            "• \"$w, short\" / \"…medium\" / \"…long\": how long AI text is (also after what you say)\n" +
-            "• \"$w, royal mode\" (1500s royal English) / \"…offline royal\" (instant) / \"…AI royal\" / \"…back to normal\"\n" +
-            "• \"$w, undo\", or just \"scratch that\"\n" +
-            "Rewrite, reply, summarise and most translations need an AI key (Settings → AI). Reply, summarise and undo need the autotype version."
+            "Say it first, or after what you dictated: \"$w, make this shorter\". The library has every command with examples."
         ).apply { setPaddingRelative(0, dp(8), 0, 0) })
     }
 

@@ -70,12 +70,23 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   swipe down, swipe up, a character), Back / Skip / Continue, progress in "tutStep"/"tutDone", a coach-mark next to the
   real bubble (`BubbleService.showTip`), detection via cmdUse counts and quickMenuAt/quickPhrasesAt. Card on Home until
   done; Settings → "Take the tour again".
-- Home (redesign from a design review): header "Your voice, everywhere", hero card with one action ("Start voice
-  typing", purple #7564F5), "Quick actions" = 4–6 tiles you choose (Customize, keys in "quickTiles", default talk /
-  translate / phrases / commands), "All features" button, short "Your activity" card. The old Main/Writing/Options/
-  Activity tabs are sections opened with MainActivity extra "section" = writing | options | activity | all, linked from
-  the Style tab, Settings and "See all". Palette (Ui.pal + desktop Theme): dark bg #10121C, cards #1B1F32, accent
-  #7564F5; light bg warm #F6F5F1. Tiles 36dp / icon 20dp / radius 12, row titles 16sp.
+- Look (3.0 redesign; the owner found the old UI bad): one accent (#7564F5), titles in Fredoka (`Ui.display`,
+  `res/font/fredoka.ttf`, OFL, has Hebrew), rows with a plain accent line icon (no coloured icon boxes; the "tone"
+  arguments only matter for red/gold), cards without borders, own switch (`Ui.Toggle`) and radio (`Ui.radio`), dialogs
+  themed in `styles.xml`. Dark bg #10121C, cards #1B1F32; light bg #F6F5F1.
+- Home: hero = your own bubble skin, big, with sound bars (`WaveView`), tap or button to turn on/off; "Quick actions" =
+  4–6 tiles you choose ("quickTiles"), "All features", activity card. Sections open with MainActivity extra "section" =
+  writing | options | activity | all.
+- Everything that opens next to the bubble uses `Popup.kt` (panel, pills, `Flow` layout) and `BubbleService.showPanel`
+  (above the keyboard, light/dark like the app; quick menu and phrases close on a tap outside, replies don't).
+  Swipe down = `QuickMenu` (tabs Voice / Speech / Writing / Bubble; round switches, sliding pills with "Show all", skins
+  as pictures). Swipe up = quick phrases as pills, pencil = edit (SettingsActivity extra "edit" = phrases).
+- Quiet voice (`Quiet.kt`, `Feature.QUIET`, pref "quietVoice", also on Windows): for whispering. Boosts the sound live in
+  the recorder (up to 14×, high-pass 120 Hz, never raises the pauses), `hasSoftSpeech` instead of the fixed loudness limit,
+  no start/stop sounds, Mega puts Google last (it opens the mic itself, can't be boosted) and double-checks. Turns the
+  boost on by itself for 10 min after a soft recording (`Quiet.softLately`).
+- To see screens without a phone: Robolectric (native graphics) in a temporary test that draws activities to PNG; not kept
+  in the repo.
 - Conversation Memory (`Memory.kt`, `MemoryActivity`; off by default): short-term per app + chat title
   (`InsertService.chatTitle`), RAM only, 30 min idle, cleared on screen off / bubble off; your dictations + the screen
   snapshot taken when you use reply/summary. Long-term facts ("<word>, remember that …", editable). Added to reply /

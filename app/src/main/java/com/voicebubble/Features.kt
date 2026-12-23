@@ -16,6 +16,7 @@ object Features {
             Feature.ONLY_TYPING -> p.onlyWithKeyboard
             Feature.EXTRA -> p.extraAccuracy
             Feature.SOUNDS -> p.sound != "off"
+            Feature.QUIET -> p.quietVoice
             Feature.VIBRATION -> p.haptics
             Feature.PACK_JJK -> Packs.isOn(c, Packs.jjk)
             Feature.PACK_TOBY -> Packs.isOn(c, Packs.toby)
@@ -32,6 +33,7 @@ object Features {
             Feature.ONLY_TYPING -> p.onlyWithKeyboard = on
             Feature.EXTRA -> p.extraAccuracy = on
             Feature.SOUNDS -> p.sound = if (on) (if (p.sound == "off") "chime" else p.sound) else "off"
+            Feature.QUIET -> p.quietVoice = on
             Feature.VIBRATION -> p.haptics = on
             Feature.PACK_JJK -> Packs.setOn(c, Packs.jjk, on)
             Feature.PACK_TOBY -> Packs.setOn(c, Packs.toby, on)

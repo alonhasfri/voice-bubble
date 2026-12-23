@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.content.res.ColorStateList
 import android.graphics.PorterDuff
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -99,7 +98,64 @@ object Ui {
 
     fun text(ctx: Context, s: String, sp: Float, color: Int, bold: Boolean = true) = TextView(ctx).apply {
         text = s; textSize = sp; setTextColor(color)
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        if (bold) typeface = medium
+    }
+
+    val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
+    private var round: Typeface? = null
+    /** Titles: Fredoka, as round as the bubble (Latin and Hebrew; other alphabets use the phone's font). */
+    fun display(ctx: Context, s: String, sp: Float, color: Int) = text(ctx, s, sp, color).apply {
+        val f = round ?: runCatching { ctx.resources.getFont(R.font.fredoka) }.getOrNull()?.also { round = it }
+        if (f != null) typeface = f
+    }
+
+    fun switch(ctx: Context, label: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit): Toggle = Toggle(ctx).apply {
+        isChecked = on; isEnabled = enabled; contentDescription = label
+        if (!enabled) alpha = 0.4f
+        setOnCheckedChangeListener { _, v -> onChange(v) }
+    }
+
+    /** The on/off switch, drawn here: the phone's own has an almost invisible track in the dark look. */
+    class Toggle(ctx: Context) : android.widget.CompoundButton(ctx) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private val p = pal(ctx)
+        private var at = -1f   // 0 = off, 1 = on, between = sliding
+        private var slide: android.animation.ValueAnimator? = null
+        init { isClickable = true; isFocusable = true; background = null }
+
+        override fun setChecked(v: Boolean) {
+            val was = isChecked
+            super.setChecked(v)
+            if (was == v || !isAttachedToWindow || !isLaidOut) { at = -1f; invalidate(); return }
+            slide?.cancel()
+            slide = android.animation.ValueAnimator.ofFloat(if (v) 0f else 1f, if (v) 1f else 0f).apply {
+                duration = 140; addUpdateListener { at = it.animatedValue as Float; invalidate() }; start()
+            }
+        }
+        override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(dp(context, 48), dp(context, 30))
+        override fun getAccessibilityClassName(): CharSequence = Switch::class.java.name
+        override fun onDraw(c: android.graphics.Canvas) {
+            val t = if (at < 0f) (if (isChecked) 1f else 0f) else at
+            val w = width.toFloat(); val h = height.toFloat(); val r = h / 2
+            val line = dp(context, 2).toFloat()
+            if (t < 1f) {
+                paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = line; paint.color = p.hint
+                c.drawRoundRect(line / 2, line / 2, w - line / 2, h - line / 2, r, r, paint)
+            }
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = p.accent; paint.alpha = (255 * t).toInt()
+            c.drawRoundRect(0f, 0f, w, h, r, r, paint)
+            paint.color = if (t > 0.5f) 0xFFFFFFFF.toInt() else p.hint
+            c.drawCircle(r + (w - h) * t, r, h * (0.28f + 0.09f * t), paint)
+        }
+    }
+
+    /** The "this one is chosen" dot on a card. */
+    fun radio(ctx: Context, on: Boolean) = android.widget.RadioButton(ctx).apply {
+        isChecked = on; isClickable = false
+        buttonTintList = android.content.res.ColorStateList.valueOf(if (on) pal(ctx).accentInk else pal(ctx).hint)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
     fun lp(ctx: Context, topDp: Int = 0, w: Int = MATCH) =
@@ -108,7 +164,7 @@ object Ui {
     fun card(ctx: Context): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
         val p = pal(ctx)
-        background = rounded(p.card, dp(ctx, 20).toFloat(), p.border, dp(ctx, 1))
+        background = rounded(p.card, dp(ctx, 22).toFloat())
         clipToOutline = true
     }
 
@@ -128,7 +184,8 @@ object Ui {
     }
 
     fun tile(ctx: Context, res: Int, toneName: String, boxDp: Int = 36, iconDp: Int = 20): FrameLayout {
-        val (bg, ink) = tone(ctx, toneName)
+        // One colour for all of them: only things to fix (red) or notice (gold) stand out.
+        val (bg, ink) = if (toneName == "red" || toneName == "gold") tone(ctx, toneName) else pal(ctx).let { it.accentSoft to it.accentInk }
         return FrameLayout(ctx).apply {
             background = rounded(bg, dp(ctx, 12).toFloat())
             addView(icon(ctx, res, ink), FrameLayout.LayoutParams(dp(ctx, iconDp), dp(ctx, iconDp), Gravity.CENTER))
@@ -136,13 +193,17 @@ object Ui {
         }
     }
 
-    fun sectionTitle(ctx: Context, s: String) = text(ctx, s.uppercase(), 13f, pal(ctx).muted).apply {
-        letterSpacing = 0.04f
-        setPaddingRelative(dp(ctx, 6), dp(ctx, 32), dp(ctx, 6), dp(ctx, 10))
+    fun sectionTitle(ctx: Context, s: String) = text(ctx, s, 15f, pal(ctx).muted).apply {
+        setPaddingRelative(dp(ctx, 6), dp(ctx, 28), dp(ctx, 6), dp(ctx, 10))
     }
 
     fun note(ctx: Context, s: String) = text(ctx, s, 13f, pal(ctx).muted, bold = false).apply {
         setLineSpacing(0f, 1.3f)
+    }
+
+    /** A row's icon: just the line icon, no coloured box behind it, so the words stand out. */
+    private fun rowIcon(ctx: Context, res: Int, danger: Boolean = false) = icon(ctx, res, if (danger) pal(ctx).danger else pal(ctx).accentInk).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(ctx, 24), dp(ctx, 24)).apply { marginStart = dp(ctx, 2) }
     }
 
     /** A settings-style row: icon tile, label (+ optional second line), optional value, optional chevron. */
@@ -154,12 +215,12 @@ object Ui {
         val p = pal(ctx)
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(ctx, 66)
-            setPaddingRelative(dp(ctx, 16), dp(ctx, 14), dp(ctx, 16), dp(ctx, 14))
-            addView(tile(ctx, res, if (danger) "red" else toneName))
+            minimumHeight = dp(ctx, 60)
+            setPaddingRelative(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 12))
+            addView(rowIcon(ctx, res, danger))
             val col = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                setPaddingRelative(dp(ctx, 14), 0, dp(ctx, 10), 0)
+                setPaddingRelative(dp(ctx, 16), 0, dp(ctx, 10), 0)
                 addView(text(ctx, label, 16f, if (danger) p.danger else p.ink))
                 if (!sub.isNullOrEmpty()) addView(subLine(ctx, sub))
             }
@@ -184,20 +245,15 @@ object Ui {
         enabled: Boolean = true, onChange: (Boolean) -> Unit,
     ): LinearLayout {
         val p = pal(ctx)
-        val sw = Switch(ctx).apply {
-            isChecked = checked; isEnabled = enabled; contentDescription = label
-            thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(p.accent, if (isDark(ctx)) c(0xFFC3C9DA) else c(0xFFFFFFFF)))
-            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(p.accentSoft, p.track))
-            setOnCheckedChangeListener { _, v -> onChange(v) }
-        }
+        val sw = switch(ctx, label, checked, enabled, onChange)
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(ctx, 66)
-            setPaddingRelative(dp(ctx, 16), dp(ctx, 14), dp(ctx, 16), dp(ctx, 14))
-            addView(tile(ctx, res, toneName))
+            minimumHeight = dp(ctx, 60)
+            setPaddingRelative(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 12))
+            addView(rowIcon(ctx, res))
             val col = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                setPaddingRelative(dp(ctx, 14), 0, dp(ctx, 10), 0)
+                setPaddingRelative(dp(ctx, 16), 0, dp(ctx, 10), 0)
                 addView(text(ctx, label, 16f, p.ink))
                 if (!sub.isNullOrEmpty()) addView(subLine(ctx, sub))
             }
@@ -212,7 +268,7 @@ object Ui {
         setPaddingRelative(0, dp(ctx, 3), 0, 0); setLineSpacing(0f, 1.2f)
     }
 
-    fun divider(ctx: Context, indentDp: Int = 64) = View(ctx).apply {
+    fun divider(ctx: Context, indentDp: Int = 58) = View(ctx).apply {
         setBackgroundColor(pal(ctx).divider)
         layoutParams = LinearLayout.LayoutParams(MATCH, dp(ctx, 1)).apply { marginStart = dp(ctx, indentDp) }
     }
@@ -243,7 +299,7 @@ object Ui {
         stroke: Int = 0, onClick: () -> Unit,
     ): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-        background = rounded(bg, dp(ctx, 15).toFloat(), stroke, if (stroke != 0) dp(ctx, 1) else 0)
+        background = rounded(bg, dp(ctx, heightDp / 2).toFloat(), stroke, if (stroke != 0) dp(ctx, 1) else 0)
         minimumHeight = dp(ctx, heightDp)
         setPaddingRelative(dp(ctx, 14), 0, dp(ctx, 14), 0)
         if (res != null) addView(icon(ctx, res, fg), LinearLayout.LayoutParams(dp(ctx, 19), dp(ctx, 19)).apply { marginEnd = dp(ctx, 7) })
@@ -264,7 +320,7 @@ object Ui {
     fun iconButton(ctx: Context, res: Int, desc: String, onClick: () -> Unit): FrameLayout {
         val p = pal(ctx)
         return FrameLayout(ctx).apply {
-            background = rounded(p.card, dp(ctx, 14).toFloat(), p.border, dp(ctx, 1))
+            background = rounded(p.card, dp(ctx, 23).toFloat())
             addView(icon(ctx, res, p.ink), FrameLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22), Gravity.CENTER))
             layoutParams = LinearLayout.LayoutParams(dp(ctx, 46), dp(ctx, 46))
             isClickable = true; isFocusable = true; contentDescription = desc
@@ -278,7 +334,7 @@ object Ui {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         val col = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(a, title, 26f, pal(a).ink))
+            addView(display(a, title, 30f, pal(a).ink))
             if (sub != null) addView(text(a, sub, 14f, pal(a).muted, bold = false).apply { setPaddingRelative(0, dp(a, 2), 0, 0) })
         }
         addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -291,7 +347,7 @@ object Ui {
     fun backHeader(a: Activity, title: String): LinearLayout = LinearLayout(a).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         addView(iconButton(a, R.drawable.ui_back, "Back") { a.finish() })
-        addView(text(a, title, 24f, pal(a).ink).apply { setPaddingRelative(dp(a, 14), 0, 0, 0) },
+        addView(display(a, title, 26f, pal(a).ink).apply { setPaddingRelative(dp(a, 14), 0, 0, 0) },
             LinearLayout.LayoutParams(0, WRAP, 1f))
     }
 
@@ -303,8 +359,8 @@ object Ui {
             textSize = 15f
             setTextColor(p.ink)
             setHintTextColor(p.hint)
-            background = rounded(p.field, dp(ctx, 12).toFloat(), p.border, dp(ctx, 1))
-            setPaddingRelative(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
+            background = rounded(p.card, dp(ctx, 18).toFloat(), p.border, dp(ctx, 1))
+            setPaddingRelative(dp(ctx, 16), dp(ctx, 13), dp(ctx, 16), dp(ctx, 13))
             inputType = if (multiLine) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 else InputType.TYPE_CLASS_TEXT
             if (multiLine) gravity = Gravity.TOP or Gravity.START
@@ -325,14 +381,14 @@ object Ui {
         val p = pal(ctx)
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = rounded(p.track, dp(ctx, 14).toFloat())
+            background = rounded(p.track, dp(ctx, 22).toFloat())
             setPaddingRelative(dp(ctx, 4), dp(ctx, 4), dp(ctx, 4), dp(ctx, 4))
             options.forEachIndexed { i, label ->
                 val on = i == selected
                 addView(text(ctx, label, 14f, if (on) p.ink else p.muted).apply {
                     gravity = Gravity.CENTER; maxLines = 1
                     setPaddingRelative(dp(ctx, 4), dp(ctx, 9), dp(ctx, 4), dp(ctx, 9))
-                    if (on) background = rounded(p.card, dp(ctx, 11).toFloat())
+                    if (on) background = rounded(if (isDark(ctx)) p.accent else p.card, dp(ctx, 18).toFloat())
                     isClickable = true; isSelected = on; contentDescription = label
                     setOnClickListener { if (!on) onPick(i) }
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -342,7 +398,7 @@ object Ui {
 
     /** A dialog in the app's light or dark look. */
     fun dialog(ctx: Context): AlertDialog.Builder = AlertDialog.Builder(ctx,
-        if (isDark(ctx)) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert)
+        if (isDark(ctx)) R.style.DialogDark else R.style.DialogLight)
 
     /** Wraps a view with dialog-style side padding. */
     fun padded(ctx: Context, v: View): LinearLayout = LinearLayout(ctx).apply {

@@ -11,12 +11,17 @@ class SettingsActivity : Screen() {
     private var results: android.widget.LinearLayout? = null
 
     override fun render() {
+        // The pencil in the quick phrases panel opens the editor right away.
+        if (intent.getStringExtra("edit") == "phrases") {
+            intent.removeExtra("edit"); intent.putExtra("cat", "bubble")
+            window.decorView.post { if (!isFinishing) editQuickPhrases() }
+        }
         val cat = intent.getStringExtra("cat")
         if (cat != null) { renderCategory(cat); return }
         val page = Ui.page(this)
         page.addView(Ui.backHeader(this, "Settings"))
         // One search for every setting in the app, wherever it lives.
-        page.addView(Ui.field(this, "Search all settings (e.g. language, skin, key, caps)").apply {
+        page.addView(Ui.field(this, "Search all settings").apply {
             setText(query)
             setCompoundDrawablesRelative(getDrawable(R.drawable.ui_search)?.mutate()?.apply { setTint(p.muted); setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
             compoundDrawablePadding = dp(10)
@@ -39,15 +44,15 @@ class SettingsActivity : Screen() {
     private class Cat(val key: String, val icon: Int, val tone: String, val title: String, val sub: String)
 
     private val cats = listOf(
-        Cat("speech", R.drawable.ui_mic, "blue", "Speech", "Engine (Mega, Deepgram, Google…), language, keys, offline model"),
-        Cat("bubble", R.drawable.ui_circle, "purple", "Bubble", "Skin, size, sounds, quick phrases, when it shows"),
-        Cat("writing", R.drawable.ui_type, "orange", "Writing", "Styles, emoji, fillers, dictionary, shortcuts, word packs, limits"),
-        Cat("ai", R.drawable.ui_wand, "purple", "AI and characters", "AI key, talk like, translate, instant characters"),
-        Cat("commands", R.drawable.ui_help, "blue", "Commands and modes", "What you can say, your commands, modes, command word"),
-        Cat("memory", R.drawable.ui_book, "green", "Memory and privacy", "Conversation memory, history, what it learned"),
-        Cat("permissions", R.drawable.ui_shield, "red", "Permissions", "Microphone, over other apps, typing into apps"),
+        Cat("speech", R.drawable.ui_mic, "blue", "Speech", "Engine, language, quiet voice"),
+        Cat("bubble", R.drawable.ui_circle, "purple", "Bubble", "Skin, size, sounds, quick phrases"),
+        Cat("writing", R.drawable.ui_type, "orange", "Writing", "Style, dictionary, shortcuts, emoji"),
+        Cat("ai", R.drawable.ui_wand, "purple", "AI and characters", "AI key, talk like, translate"),
+        Cat("commands", R.drawable.ui_help, "blue", "Commands and modes", "What you can say, your own commands"),
+        Cat("memory", R.drawable.ui_book, "green", "Memory and privacy", "History, what it remembers"),
+        Cat("permissions", R.drawable.ui_shield, "red", "Permissions", "Microphone, typing into apps"),
         Cat("appearance", R.drawable.ui_sun, "gold", "Appearance", "Light or dark"),
-        Cat("devices", R.drawable.ui_share, "teal", "Your computer", "Move everything to Voice Bubble for Windows"),
+        Cat("devices", R.drawable.ui_share, "teal", "Your computer", "Move everything to Windows"),
         Cat("about", R.drawable.ui_help, "gray", "Help and updates", "Tour, how to use, updates"),
     )
 
@@ -67,6 +72,7 @@ class SettingsActivity : Screen() {
         Item("Groq key", "groq key api cloud whisper gsk", "speech") { open(ModelActivity::class.java) },
         Item("Parakeet (offline, calls)", "parakeet offline no internet call phone call download", "speech") { open(ModelActivity::class.java) },
         Item("Language I speak", "language hebrew english keyboard speak auto", "speech") { openCat("speech") },
+        Item("Quiet voice", "quiet whisper whispering soft low voice night boost louder hear", "speech") { openCat("speech") },
         Item("Extra accuracy", "accuracy slower careful", "speech") { section("options") },
         Item("Live text", "live text words while talking preview", "speech") { section("options") },
         Item("Test my phone", "test benchmark fastest model", "speech") { open(PhoneTestActivity::class.java) },
@@ -89,7 +95,7 @@ class SettingsActivity : Screen() {
         Item("Word packs", "jjk deltarune undertale gen z slang pack words", "writing") { open(DictionaryActivity::class.java) },
         Item("Shortcuts and callouts", "shortcut callout say type phrase", "writing") { open(ShortcutsActivity::class.java) },
         Item("Length limit", "limit characters roblox message long", "writing") { section("options") },
-        Item("Roblox-safe words", "roblox filter hashtags ####", "writing") { openCat("ai") },
+        Item("Roblox-safe words", "roblox filter hashtags ####", "writing") { openCat("writing") },
         Item("Learn how I talk", "learn adapt names fixes", "writing") { section("options") },
         Item("AI key", "ai key openrouter claude gemini sk-or api", "ai") { openCat("ai") },
         Item("Talk like a character", "character persona talk like spamton sans royal", "ai") { section("writing") },
@@ -157,6 +163,8 @@ class SettingsActivity : Screen() {
                             prefs.lang = Langs.all[i].first; d.dismiss(); refreshBubble(); render()
                         }.setNegativeButton("Cancel", null).show()
                     },
+                    Ui.switchRow(this, R.drawable.ui_quiet, "blue", "Quiet voice",
+                        "For whispering: boosts your voice, no start and stop sounds. Not with the Google engine", prefs.quietVoice) { on -> prefs.quietVoice = on },
                     Ui.row(this, R.drawable.ui_mic, "blue", "More speech options", sub = "Live text, extra accuracy, learn how I talk") { section("options") },
                     Ui.row(this, R.drawable.ui_target, "green", "Test my phone", sub = "Which model is fastest and most accurate here") { open(PhoneTestActivity::class.java) },
                     Ui.row(this, R.drawable.ui_file, "orange", "Recording to text", sub = "Voice notes and audio files, any length") { open(VoiceNoteActivity::class.java) },

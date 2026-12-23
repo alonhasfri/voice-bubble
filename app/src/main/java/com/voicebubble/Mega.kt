@@ -192,7 +192,7 @@ object Mega {
     @Volatile var lastWhy = ""
 
     /** The engine to use now. */
-    fun pick(c: Context, lang: String, online: Boolean, inCall: Boolean, whisperReady: Boolean, short: Boolean = false): String {
+    fun pick(c: Context, lang: String, online: Boolean, inCall: Boolean, whisperReady: Boolean, short: Boolean = false, quiet: Boolean = false): String {
         val noisy = noisyNow()
         val weak = online && weakNet(c)
         // Online engines that can work right now, in the usual order.
@@ -209,9 +209,12 @@ object Mega {
         // Learned: an engine that often went wrong for you here moves down (default ~15%).
         online3 = online3.sortedBy { badRate(c, it, noisy) ?: 0.15 }
         // Something short (a word or a few): Google, it starts and finishes fastest. Not when mixing languages.
-        if (short && !mixingNow()) online3 = online3.sortedBy { if (it == "google") 0 else 1 }
+        if (short && !quiet && !mixingNow()) online3 = online3.sortedBy { if (it == "google") 0 else 1 }
+        // Talking quietly: Google opens the mic itself, so its sound can't be boosted. The others first.
+        if (quiet) online3 = online3.sortedBy { if (it == "google") 1 else 0 }
         val offline = "parakeet".takeIf { Parakeet.ready(c) && Parakeet.supports(lang) }
         val pick = when {
+            quiet && offline != null && online3.firstOrNull() == "google" -> offline
             weak && offline != null && online3.firstOrNull() != "google" -> offline
             online3.isNotEmpty() -> online3.first()
             offline != null -> offline
@@ -221,7 +224,7 @@ object Mega {
         }
         lastWhy = listOfNotNull(if (!online) "no internet" else if (weak) "weak internet" else "good internet",
             if (noisy) "noisy" else "quiet", if (inCall) "on a call" else null, if (mixingNow()) "mixing languages" else null,
-            if (wordsPerSecond > 3.3) "fast talking" else null, if (short) "short" else null).joinToString(" · ")
+            if (wordsPerSecond > 3.3) "fast talking" else null, if (short) "short" else null, if (quiet) "quiet voice" else null).joinToString(" · ")
         return pick
     }
 

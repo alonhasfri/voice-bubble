@@ -26,7 +26,8 @@ object Audio {
         val sorted = rms.sortedArray()
         val floor = sorted[(sorted.size * 0.15).toInt().coerceAtMost(sorted.size - 1)]
         val peak = sorted.last()
-        return maxOf(0.006f, minOf(floor * 3f, peak * 0.4f))
+        // A soft voice: the lowest limit comes down with it, so quiet words aren't cut off as silence.
+        return maxOf(minOf(0.006f, maxOf(0.0015f, peak * 0.4f)), minOf(floor * 3f, peak * 0.4f))
     }
 
     /**

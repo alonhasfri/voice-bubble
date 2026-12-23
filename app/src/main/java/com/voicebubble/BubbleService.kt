@@ -68,7 +68,7 @@ class BubbleService : Service() {
         val v = tipView ?: TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
             setPadding(dpx(14), dpx(10), dpx(14), dpx(10))
-            background = GradientDrawable().apply { cornerRadius = dpx(16).toFloat(); setColor(Color.rgb(58, 91, 217)); setStroke(dpx(2), Color.WHITE) }
+            background = GradientDrawable().apply { cornerRadius = dpx(16).toFloat(); setColor(Color.rgb(117, 100, 245)); setStroke(dpx(2), Color.WHITE) }
         }.also { tv ->
             val p = overlayParams(minOf(resources.displayMetrics.widthPixels - dpx(24), dpx(300)), WindowManager.LayoutParams.WRAP_CONTENT)
             runCatching { wm.addView(tv, p) }.onSuccess { tipView = tv }
@@ -300,11 +300,11 @@ class BubbleService : Service() {
     private fun styleCapsChip() {
         val chip = capsChip ?: return
         val on = prefs.capsLock
-        chip.setTextColor(if (on) Color.rgb(58, 91, 217) else Color.WHITE)
+        chip.setTextColor(if (on) Color.rgb(117, 100, 245) else Color.WHITE)
         chip.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(if (on) Color.WHITE else Color.argb(220, 32, 38, 58))
-            setStroke(dpx(2), Color.rgb(58, 91, 217))
+            setStroke(dpx(2), Color.rgb(117, 100, 245))
         }
     }
 
@@ -313,7 +313,7 @@ class BubbleService : Service() {
             textSize = 13f
             setTextColor(Color.WHITE)
             setPadding(dpx(12), 0, dpx(12), 0)
-            background = GradientDrawable().apply { cornerRadius = dpx(16).toFloat(); setColor(Color.rgb(156, 92, 255)); setStroke(dpx(2), Color.WHITE) }
+            background = GradientDrawable().apply { cornerRadius = dpx(16).toFloat(); setColor(Color.rgb(117, 100, 245)); setStroke(dpx(2), Color.WHITE) }
         }
         val p = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, dpx(32))
         normalChip = c; normalLp = p
@@ -380,7 +380,7 @@ class BubbleService : Service() {
         }.apply {
             setTextColor(Color.WHITE)
             setPadding(dpx(14), 0, dpx(14), 0)
-            background = GradientDrawable().apply { cornerRadius = dpx(16).toFloat(); setColor(Color.argb(235, 32, 38, 58)) }
+            background = GradientDrawable().apply { cornerRadius = dpx(16).toFloat(); setColor(Color.argb(240, 27, 31, 50)) }
         }
         val p = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, dpx(32))
         undoChip = c; undoLp = p
@@ -691,8 +691,8 @@ class BubbleService : Service() {
     /** Listening right now (our own recorder, or Google's). */
     private var googleOn = false
     private var screenOff: android.content.BroadcastReceiver? = null
-    private var quietTipAt = 0L
     private var googleLevel = 0f
+    private var quietGoogleTold = false
     private var googleStart = 0L
     private val listening get() = recorder.isRecording || googleOn
 
@@ -721,9 +721,10 @@ class BubbleService : Service() {
         // "Same as my keyboard": the keyboard's language right now.
         val myLang = KeyboardLang.resolve(this, prefs.lang)
         if (prefs.engine in listOf("mega", "deepgram", "cloud")) Mega.probe()
+        val quiet = prefs.quietVoice || Quiet.softLately()
         val short = mega && Mega.expectShort(this, autoApp, InsertService.instance?.fieldIsOneLine() == true)
         val engine = if (mega) Mega.pick(this, Styles.langFor(this, AppDetector.current(this))?.let { KeyboardLang.resolve(this, it) } ?: myLang, net, call,
-            Models.isDownloaded(this, chosen), short) else prefs.engine
+            Models.isDownloaded(this, chosen), short, quiet) else prefs.engine
         if (!Setup.modelReady(this) && !(engine == "cloud" && Cloud.hasKey(this)) &&
             !(engine == "deepgram" && Deepgram.hasKey(this)) && !Parakeet.ready(this)) {
             toast("Open Voice Bubble and download the speech model first")
@@ -785,7 +786,7 @@ class BubbleService : Service() {
             val d = Deepgram.Stream(Deepgram.key(this), spokenLang) { t -> main.post { if (s.token == sessionToken) typeLive(s, t) } }
             runCatching { d.start() }.onSuccess { s.deepgram = d; s.whisperFinal = false; s.cloudLang = spokenLang }
             // Mega Best: Groq hears the same recording too, and the better text wins.
-            s.doubleCheck = mega && (with(Mega) { megaBest } || (Mega.noisyNow() && with(Mega) { doubleCheckInNoise })) && Mega.canDoubleCheck(this)
+            s.doubleCheck = mega && (with(Mega) { megaBest } || ((Mega.noisyNow() || quiet) && with(Mega) { doubleCheckInNoise })) && Mega.canDoubleCheck(this)
         }
         // Live engine: English, no on-phone translation (Whisper does that), model downloaded and loaded.
         // Live engine: English (anything unless this app is set to another language), no on-phone translation.
@@ -810,7 +811,7 @@ class BubbleService : Service() {
         s.engineUsed = when { s.deepgram != null -> "deepgram"; s.cloud -> "cloud"; s.parakeet -> "parakeet"; s.live != null -> "live"; else -> "whisper" }
         try {
             recorder.onMaxReached = { main.post { if (recorder.isRecording) finishRecording() } }
-            recorder.start()
+            recorder.start(quiet)
         } catch (e: Exception) {
             s.live?.cancel()
             toast("Can't use the microphone. Open Voice Bubble and press Start again")
@@ -818,7 +819,7 @@ class BubbleService : Service() {
         }
         session = s
         buzz(30)
-        Sounds.start(prefs.sound)
+        if (!prefs.quietVoice) Sounds.start(prefs.sound)
         setState(BubbleView.State.RECORDING)
         main.post(ticker)
         main.postDelayed(chunker, if (s.deepgram != null) 100 else if (s.live != null) 150 else 1000)
@@ -834,6 +835,7 @@ class BubbleService : Service() {
         s.google = g
         session = s
         googleOn = true
+        if (prefs.quietVoice && prefs.engine == "google" && !quietGoogleTold) { quietGoogleTold = true; toast("Quiet voice can't boost Google. Mega or Groq hears soft speech better") }
         googleStart = System.currentTimeMillis()
         try { g.start() } catch (e: Exception) {
             googleOn = false; session = null
@@ -841,7 +843,7 @@ class BubbleService : Service() {
             return
         }
         buzz(30)
-        Sounds.start(prefs.sound)
+        if (!prefs.quietVoice) Sounds.start(prefs.sound)
         setState(BubbleView.State.RECORDING)
         main.post(ticker)
     }
@@ -850,7 +852,7 @@ class BubbleService : Service() {
     private fun finishGoogle(s: Session) {
         val g = s.google ?: return
         buzz(30)
-        Sounds.stop(prefs.sound)
+        if (!prefs.quietVoice) Sounds.stop(prefs.sound)
         cancelled = false
         working = true
         googleOn = false
@@ -883,7 +885,7 @@ class BubbleService : Service() {
             // Nothing at all after 3 seconds: the mic is covered, or another app has it.
             if (!s.micWarned && recorder.seconds >= 3) {
                 s.micWarned = true
-                if ((Audio.frameRms(recorder.copy(0, recorder.sampleCount)).maxOrNull() ?: 0f) < 0.004f)
+                if (recorder.rawPeak < 0.0012f)
                     toast("Can't hear you: is the microphone covered, or used by another app?")
             }
             s.deepgram?.let { d ->
@@ -922,6 +924,10 @@ class BubbleService : Service() {
         }
     }
 
+    /** Was anything said? Soft speech counts too, as long as it stands out from the room. */
+    private fun heard(audio: FloatArray) =
+        if (prefs.quietVoice || Quiet.softLately() || recorder.rawPeak < 0.02f) Quiet.hasSoftSpeech(audio) else hasSpeech(audio)
+
     /** The quietest 100 ms between 15 and 26 seconds in. */
     private fun quietestCut(seg: FloatArray): Int {
         val rms = Audio.frameRms(seg)
@@ -942,7 +948,7 @@ class BubbleService : Service() {
             val prev = synchronized(s) { s.parts.take(idx).filterNotNull().lastOrNull().orEmpty() }.takeLast(200)
             val prompt = (s.prompt + " " + prev).trim()
             val whisperLocal = { runCatching { Whisper.transcribe(s.modelPath, trimmed, s.lang, prompt, s.extra, s.toEnglish) }.getOrNull() }
-            val txt = if (!hasSpeech(trimmed)) "" else if (s.cloud) {
+            val txt = if (!heard(audio)) "" else if (s.cloud) {
                 try { Cloud.transcribe(this, trimmed, s.cloudLang, prompt, s.cloudToEnglish) } catch (e: Cloud.Failure) {
                     if (e.message?.contains("limit") == true) Mega.rest(this, "cloud", 1.0)
                     if (e.message?.contains("key") == true) Mega.rest(this, "cloud", 6.0)
@@ -975,8 +981,8 @@ class BubbleService : Service() {
         main.removeCallbacks(chunker)
         val audio = recorder.stop()
         buzz(30)
-        Sounds.stop(prefs.sound)
-        if (s == null || !hasSpeech(audio)) {
+        if (!prefs.quietVoice) Sounds.stop(prefs.sound)
+        if (s == null || !heard(audio)) {
             endSession()
             setState(BubbleView.State.IDLE)
             toast("Didn't hear anything")
@@ -989,9 +995,8 @@ class BubbleService : Service() {
         val room = Mega.room(audio)
         Mega.noteRoom(room)
         s.noisy = room?.noisy == true
-        if (room?.quiet == true && System.currentTimeMillis() - quietTipAt > 10 * 60_000L) {
-            quietTipAt = System.currentTimeMillis(); toast("You sound far away: hold the phone a bit closer")
-        }
+        // You talked softly: the next recordings are boosted by themselves until you talk louder again.
+        Quiet.noteSoft(recorder.rawPeak < 0.04f)
         if (s.deepgram != null && !s.doubleCheck && s.noisy && prefs.engine == "mega" && with(Mega) { doubleCheckInNoise } && Mega.canDoubleCheck(this)) {
             s.doubleCheck = true; toast("Noisy here: double-checking with Groq")
         }
@@ -1013,7 +1018,7 @@ class BubbleService : Service() {
             if (dg != null) {
                 if (audio.size > s.fed) dg.feed(audio.copyOfRange(s.fed, audio.size))
                 // Mega Best: Groq works on the same recording at the same time.
-                val trimmedAll = Audio.trimSilence(audio)
+                val trimmedAll = Mega.louder(Audio.trimSilence(audio))
                 val groqJob = if (s.doubleCheck && trimmedAll.size < Recorder.RATE * 600) java.util.concurrent.FutureTask {
                     try { Cloud.transcribe(this, trimmedAll, s.cloudLang, s.prompt) } catch (e: Cloud.Failure) {
                         if (e.message?.contains("limit") == true) Mega.rest(this, "cloud", 1.0); null
@@ -1032,9 +1037,9 @@ class BubbleService : Service() {
                     streamed = Mega.choose(this, streamed, groq)?.takeIf { it.isNotEmpty() }
                 }
                 // Streaming didn't work: the whole recording to Deepgram at once, else Parakeet, else the phone model.
-                said = streamed ?: Deepgram.transcribe(this, Audio.trimSilence(audio), s.cloudLang)?.let { clean(it) }?.takeIf { it.isNotEmpty() }
-                    ?: (if (Parakeet.ready(this)) Parakeet.transcribe(this, Audio.trimSilence(audio)) else null)?.let { clean(it) }?.takeIf { it.isNotEmpty() }
-                    ?: (if (java.io.File(s.modelPath).exists()) runCatching { Whisper.transcribe(s.modelPath, Audio.trimSilence(audio), s.lang, s.prompt, s.extra, s.toEnglish) }.getOrNull() else null)?.let { clean(it) }
+                said = streamed ?: Deepgram.transcribe(this, trimmedAll, s.cloudLang)?.let { clean(it) }?.takeIf { it.isNotEmpty() }
+                    ?: (if (Parakeet.ready(this)) Parakeet.transcribe(this, trimmedAll) else null)?.let { clean(it) }?.takeIf { it.isNotEmpty() }
+                    ?: (if (java.io.File(s.modelPath).exists()) runCatching { Whisper.transcribe(s.modelPath, trimmedAll, s.lang, s.prompt, s.extra, s.toEnglish) }.getOrNull() else null)?.let { clean(it) }
                 if (streamed == null) dg.error?.let { e -> main.post { toast("Deepgram: $e") } }
                 failed = said == null
             } else if (s.whisperFinal) {
@@ -1283,7 +1288,7 @@ class BubbleService : Service() {
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.START
             setPadding(dpx(14), dpx(10), dpx(14), dpx(10))
-            background = GradientDrawable().apply { cornerRadius = dpx(16).toFloat(); setColor(Color.argb(235, 26, 31, 51)) }
+            background = GradientDrawable().apply { cornerRadius = dpx(16).toFloat(); setColor(Color.argb(240, 27, 31, 50)) }
         }.also { tv ->
             val dm = resources.displayMetrics
             val p = overlayParams(minOf(dm.widthPixels - dpx(24), dpx(340)), WindowManager.LayoutParams.WRAP_CONTENT)
@@ -1654,37 +1659,36 @@ class BubbleService : Service() {
     }
 
     private fun showSummary(text: String) {
+        val c = Popup.themed(this)
+        val body = Popup.MaxScroll(c, (resources.displayMetrics.heightPixels * 0.55).toInt())
+        body.addView(Ui.text(c, text, 16f, Ui.pal(c).ink, bold = false).apply { setPadding(dpx(4), 0, dpx(4), dpx(4)); setLineSpacing(0f, 1.25f) })
+        showPanel(Popup.panel(c, "Summary", body, listOf(
+            Popup.action(c, R.drawable.ui_copy, "Copy") { copyOut(text); toast("Copied"); hideReplies() },
+            Popup.action(c, R.drawable.ui_x, "Close") { hideReplies() })), atTop = true)
+    }
+
+    /** Puts a panel right above the keyboard (or the bubble), growing out of it. [outside] = a tap anywhere else closes it. */
+    private fun showPanel(panel: View, outside: Boolean = false, atTop: Boolean = false) {
         hideReplies()
         val dm = resources.displayMetrics
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dpx(14), dpx(12), dpx(14), dpx(12))
-            background = GradientDrawable().apply { cornerRadius = dpx(20).toFloat(); setColor(Color.argb(245, 26, 31, 51)) }
+        val w = minOf(dm.widthPixels - dpx(16), dpx(480))
+        panel.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val p = overlayParams(w, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+            x = (dm.widthPixels - w) / 2
+            y = if (atTop) dpx(60) else maxOf(dpx(32), panelBottom() - panel.measuredHeight)
+            if (outside) flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(TextView(this).apply {
-            this.text = "Summary"; setTextColor(Color.rgb(169, 187, 255)); textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(TextView(this).apply {
-            this.text = "Copy"; setTextColor(Color.WHITE); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
-            setPadding(dpx(12), dpx(4), dpx(12), dpx(4))
-            setOnClickListener { copyOut(text); toast("Copied"); hideReplies() }
-        })
-        head.addView(TextView(this).apply {
-            this.text = "✕"; setTextColor(Color.WHITE); textSize = 16f; setPadding(dpx(12), 0, dpx(4), 0)
-            setOnClickListener { hideReplies() }
-        })
-        panel.addView(head)
-        panel.addView(TextView(this).apply {
-            this.text = text; setTextColor(Color.WHITE); textSize = 15f; setPadding(0, dpx(8), 0, 0)
-            setLineSpacing(0f, 1.15f)
-        })
-        val p = overlayParams(dm.widthPixels - dpx(24), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-            x = dpx(12); y = dpx(60)
-        }
+        if (outside) panel.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) { hideReplies(); true } else false }
         replyPanel = panel
-        runCatching { wm.addView(panel, p) }.onFailure { replyPanel = null }
+        runCatching { wm.addView(panel, p) }.onFailure { replyPanel = null; return }
+        panel.pivotX = (lp.x + size / 2 - p.x).toFloat().coerceIn(0f, w.toFloat())
+        panel.pivotY = if (atTop) 0f else panel.measuredHeight.toFloat()
+        panel.alpha = 0f; panel.scaleX = 0.92f; panel.scaleY = 0.92f
+        panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(170).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
     }
+
+    /** Window y just above the keyboard (or the bubble when no keyboard was seen yet). */
+    private fun panelBottom() = (keyboardTop ?: lastKbTop ?: (lp.y + screenOffset)) - dpx(8) - screenOffset
 
     /** Runs an AI request with the bubble spinning; tap the bubble to cancel. */
     private fun aiJob(work: () -> String, onFail: (() -> Unit)? = null, done: (String) -> Unit) {
@@ -1708,68 +1712,42 @@ class BubbleService : Service() {
         hideReplies()
         buzz(20)
         val dm = resources.displayMetrics
-        val h = (dm.heightPixels * 0.5).toInt()
-        val panel = QuickMenu(this, h, changed = { msg ->
-            refreshLook()
-            msg?.let { toast(it) }
-        }, close = { hideReplies() }).view()
-        val p = overlayParams(dm.widthPixels - dpx(24), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-            x = dpx(12)
-            val bottom = (keyboardTop ?: lastKbTop ?: (lp.y + screenOffset)) - dpx(12) - screenOffset
-            y = maxOf(dpx(30), bottom - h - dpx(110))
-        }
-        replyPanel = panel
-        runCatching { wm.addView(panel, p) }.onFailure { replyPanel = null }
+        // As tall as fits between the top of the screen and the keyboard (title and tabs need about 135 dp).
+        val h = (panelBottom() - dpx(40) - dpx(135)).coerceIn(dpx(220), maxOf(dpx(220), (dm.heightPixels * 0.5).toInt()))
+        showPanel(QuickMenu(this, h, changed = { msg -> refreshLook(); msg?.let { toast(it) } }, close = { hideReplies() }).view(), outside = true)
     }
 
     /** Swipe up on the bubble: your quick phrases, one tap to type. */
     private fun showQuickPhrases() {
         quickPhrasesAt = System.currentTimeMillis()
         val list = prefs.quickPhrases
-        if (list.isEmpty()) { toast("Add quick phrases in Settings"); return }
         buzz(20)
-        showReplies(list, "Quick phrases")
+        val c = Popup.themed(this)
+        val edit = {
+            hideReplies()
+            runCatching { startActivity(Intent(this, SettingsActivity::class.java).putExtra("edit", "phrases").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            Unit
+        }
+        // Short phrases sit side by side; a long one takes its own line.
+        val flow = Popup.Flow(c)
+        list.forEach { o -> flow.addView(Popup.pill(c, o, false) { hideReplies(); deliver(o, Limit.forApp(this, AppDetector.current(this))) }) }
+        if (list.isEmpty()) flow.addView(Ui.secondary(c, "Add your first phrase", R.drawable.ui_plus) { edit() })
+        val body = Popup.MaxScroll(c, (resources.displayMetrics.heightPixels * 0.35).toInt()).apply { addView(flow) }
+        showPanel(Popup.panel(c, "Quick phrases", body, listOf(
+            Popup.action(c, R.drawable.ui_edit, "Edit phrases") { edit() },
+            Popup.action(c, R.drawable.ui_x, "Close") { hideReplies() })), outside = true)
     }
 
-    private fun showReplies(options: List<String>, title: String = "Tap a reply") {
-        hideReplies()
-        val dm = resources.displayMetrics
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dpx(10), dpx(10), dpx(10), dpx(10))
-            background = GradientDrawable().apply { cornerRadius = dpx(20).toFloat(); setColor(Color.argb(245, 26, 31, 51)) }
+    private fun showReplies(options: List<String>, title: String = "Pick a reply") {
+        val c = Popup.themed(this)
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        options.forEachIndexed { i, o ->
+            col.addView(Popup.pill(c, o, false) { hideReplies(); deliver(o, Limit.forApp(this, AppDetector.current(this))) }.apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL; maxLines = 8; setLineSpacing(0f, 1.15f)
+            }, Ui.lp(c, if (i == 0) 0 else 8))
         }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(TextView(this).apply {
-            text = title; setTextColor(Color.rgb(169, 187, 255)); textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-            setPadding(dpx(6), 0, 0, dpx(6))
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(TextView(this).apply {
-            text = "✕"; setTextColor(Color.WHITE); textSize = 16f; setPadding(dpx(12), 0, dpx(6), dpx(6))
-            setOnClickListener { hideReplies() }
-        })
-        panel.addView(head)
-        options.forEach { o ->
-            panel.addView(TextView(this).apply {
-                text = o
-                setTextColor(Color.WHITE)
-                textSize = 15f
-                setPadding(dpx(14), dpx(11), dpx(14), dpx(11))
-                background = GradientDrawable().apply { cornerRadius = dpx(14).toFloat(); setColor(Color.rgb(58, 91, 217)) }
-                setOnClickListener {
-                    hideReplies()
-                    deliver(o, Limit.forApp(this@BubbleService, AppDetector.current(this@BubbleService)))
-                }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dpx(6) })
-        }
-        val p = overlayParams(dm.widthPixels - dpx(24), WindowManager.LayoutParams.WRAP_CONTENT).apply {
-            x = dpx(12)
-            // Just above the keyboard (or the bubble), so the chat stays visible.
-            val bottom = (keyboardTop ?: lastKbTop ?: (lp.y + screenOffset)) - dpx(12) - screenOffset
-            y = maxOf(dpx(40), bottom - dpx(70) * (options.size + 1))
-        }
-        replyPanel = panel
-        runCatching { wm.addView(panel, p) }.onFailure { replyPanel = null }
+        val body = Popup.MaxScroll(c, (resources.displayMetrics.heightPixels * 0.42).toInt()).apply { addView(col) }
+        showPanel(Popup.panel(c, title, body, listOf(Popup.action(c, R.drawable.ui_x, "Close") { hideReplies() })))
     }
 
     private fun hideReplies() {

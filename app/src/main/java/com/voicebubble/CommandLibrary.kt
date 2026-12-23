@@ -37,7 +37,7 @@ object CommandLibrary {
                 (if (modes.isNotEmpty()) " Yours: " + modes.joinToString(", ") { it.name } else " Make them in Home → Modes."),
                 (modes.take(2).map { "$w, ${it.name.lowercase().removeSuffix(" mode")} mode" } + "$w, mode off").ifEmpty { listOf("$w, school mode", "$w, mode off") }),
             Entry("Toggle", "Settings", "Turn things on and off", "Switch a feature without opening the app.",
-                listOf("$w, enable numbers and dates", "$w, disable filler remover", "$w, turn on caps lock", "$w, enable JJK words")),
+                listOf("$w, enable numbers and dates", "$w, disable filler remover", "$w, turn on caps lock", "$w, quiet voice on", "$w, enable JJK words")),
             Entry("Typing", "Typing", "Punctuation and emoji", "Said normally, no command word needed.",
                 listOf("new line", "question mark", "comma", "fire emoji", "skull emoji")),
             Entry("Remember", "Memory", "Remember something", "Conversation memory keeps it (turn memory on in Settings → Memory and privacy).",
