@@ -91,6 +91,10 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
 - Animations (`Motion.kt`, in `BubbleView`, `BubbleService.burst/leave`, Home, pop-ups): bubble pops in with rings, colour
   spreads on state changes, green tick when typed, shrinks away when off; Home slides in once; menus grow out of the bubble.
   All via Android animators, so "Remove animations" on the phone turns them off.
+- Typing into apps (`InsertService.insert`): on Android 13+ like a keyboard (`flagInputMethodEditor`, `commitText`), else as a
+  fallback "set text" + a cursor nudge (`showCursor`): YouTube comments looked blank after "set text". No Undo button
+  after typing (the owner removed it, the keyboard has one); "scratch that" still works.
+- Bubble height above the keyboard goes through `SteadyTop`: key balloons made the keyboard look taller and the bubble jump.
 - To see screens without a phone: Robolectric (native graphics) in a temporary test that draws activities to PNG (`ShadowChoreographer.setPaused(true)`
   + idle 40 ms per frame for animations); not kept in the repo.
 - Conversation Memory (`Memory.kt`, `MemoryActivity`; off by default): short-term per app + chat title

@@ -11,6 +11,32 @@ import android.view.WindowInsets
 import android.view.WindowManager
 
 /**
+ * Keeps the keyboard's top edge steady. The little balloon that pops up over a key you tap (and hold) sticks out above
+ * the keyboard and makes it look taller for a moment, so a slightly different height counts only once it stays.
+ */
+class SteadyTop(private val small: Int) {
+    private var top: Int? = null
+    private var openedAt = 0L
+    private var other: Int? = null
+    private var otherSince = 0L
+
+    fun closed() { top = null; other = null }
+
+    fun settle(raw: Int, now: Long): Int {
+        val t = top
+        if (t == null) { top = raw; openedAt = now; other = null; return raw }
+        if (raw == t) { other = null; return t }
+        // Still sliding open, or a really different size (another keyboard, emoji, rotation): follow at once.
+        if (now - openedAt < OPENING_MS || kotlin.math.abs(raw - t) > small) { top = raw; other = null; return raw }
+        if (raw != other) { other = raw; otherSince = now }
+        if (now - otherSince >= (if (raw < t) TALLER_MS else SHORTER_MS)) { top = raw; other = null; return raw }
+        return t
+    }
+
+    private companion object { const val OPENING_MS = 600L; const val TALLER_MS = 1200L; const val SHORTER_MS = 200L }
+}
+
+/**
  * Tells when an on-screen keyboard (any keyboard, e.g. Gboard) is open, and where its top edge is.
  *
  * Three signals, any of them counts:
@@ -30,6 +56,7 @@ class KeyboardWatcher(
     private var open = false
     private var top: Int? = null
     private var closedCount = 0
+    private val steady = SteadyTop((90 * ctx.resources.displayMetrics.density).toInt())
 
     private val poll = object : Runnable {
         override fun run() {
@@ -111,6 +138,8 @@ class KeyboardWatcher(
                 if (nowTop == null) nowTop = bottom
             }
         }
+
+        if (!nowOpen) steady.closed() else nowTop = nowTop?.let { steady.settle(it, android.os.SystemClock.uptimeMillis()) }
 
         // Open right away; close only after it stays closed a moment (switching text boxes flickers).
         if (nowOpen) closedCount = 0 else closedCount++

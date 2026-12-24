@@ -279,3 +279,21 @@ class QuietTest {
         }
     }
 }
+
+class SteadyTopTest {
+    @org.junit.Test fun tappingKeysFastDoesNotMoveIt() {
+        val s = SteadyTop(270); s.settle(1500, 0)
+        // From the video: the balloon over a key makes the keyboard look 48 px taller, on and off, checked every 250 ms and on events.
+        for (i in 1..200) org.junit.Assert.assertEquals(1500, s.settle(if (i % 5 < 3) 1452 else 1500, 1000L + i * 100))
+    }
+    @org.junit.Test fun realChangesStillCount() {
+        val s = SteadyTop(270); s.settle(1500, 0)
+        org.junit.Assert.assertEquals(1480, s.settle(1480, 100))                     // still opening
+        org.junit.Assert.assertEquals(900, s.settle(900, 5000))                      // a much bigger keyboard: at once
+        org.junit.Assert.assertEquals(900, s.settle(850, 6000))
+        org.junit.Assert.assertEquals(850, s.settle(850, 7300))                      // a new row that stays
+        org.junit.Assert.assertEquals(850, s.settle(900, 8000))
+        org.junit.Assert.assertEquals(900, s.settle(900, 8250))                      // and gone again
+        s.closed(); org.junit.Assert.assertEquals(1400, s.settle(1400, 9000))
+    }
+}

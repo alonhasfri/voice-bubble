@@ -112,11 +112,8 @@ class BubbleService : Service() {
     private var capsLp: WindowManager.LayoutParams? = null
     private var closeChip: TextView? = null
     private var closeLp: WindowManager.LayoutParams? = null
-    private var undoChip: TextView? = null
-    private var undoLp: WindowManager.LayoutParams? = null
     private var replyPanel: View? = null
     private val hideClose = Runnable { closeChip?.visibility = View.GONE }
-    private val hideUndo = Runnable { undoChip?.visibility = View.GONE }
 
     private var leavingFor = 0     // turning off: the start this belongs to
     private var fading = false     // hiding because the keyboard closed
@@ -301,14 +298,13 @@ class BubbleService : Service() {
         addCapsChip()
         addCloseChip()
         addNormalChip()
-        addUndoChip()
         refreshLook()
     }
 
     private fun removeExtras() {
         endBurst()
-        listOf<View?>(capsChip, closeChip, undoChip, replyPanel, normalChip, closing).forEach { it?.let { x -> runCatching { wm.removeView(x) } } }
-        capsChip = null; closeChip = null; undoChip = null; replyPanel = null; normalChip = null; closing = null
+        listOf<View?>(capsChip, closeChip, replyPanel, normalChip, closing).forEach { it?.let { x -> runCatching { wm.removeView(x) } } }
+        capsChip = null; closeChip = null; replyPanel = null; normalChip = null; closing = null
     }
 
     private fun chip(label: String, sizeDp: Int, desc: String, onClick: () -> Unit): TextView = TextView(this).apply {
@@ -398,44 +394,6 @@ class BubbleService : Service() {
         runCatching { wm.addView(c, p) }.onFailure { closeChip = null; closeLp = null }
     }
 
-    /** "Undo" for a few seconds after it typed something (autotype version). */
-    private fun addUndoChip() {
-        // Two taps to undo, so a stray tap never deletes what you said: the first asks, the second undoes.
-        var armed = false
-        val disarm = Runnable { armed = false; undoChip?.text = "Undo" }
-        val c = chip("Undo", 0, "Undo the last dictation (tap twice)") {
-            if (!armed) {
-                armed = true
-                undoChip?.text = "Tap again to undo"
-                buzz(10)
-                positionChips()
-                main.removeCallbacks(disarm); main.postDelayed(disarm, 2500)
-                main.removeCallbacks(hideUndo); main.postDelayed(hideUndo, 4000)
-                return@chip
-            }
-            main.removeCallbacks(disarm); disarm.run()
-            if (InsertService.instance?.undo() == true) { buzz(15); toast("Undone"); Mega.corrected(this) } else toast("Can't undo any more")
-            undoChip?.visibility = View.GONE
-        }.apply {
-            setTextColor(Color.WHITE)
-            setPadding(dpx(14), 0, dpx(14), 0)
-            background = GradientDrawable().apply { cornerRadius = dpx(16).toFloat(); setColor(Color.argb(240, 27, 31, 50)) }
-        }
-        val p = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, dpx(32))
-        undoChip = c; undoLp = p
-        runCatching { wm.addView(c, p) }.onFailure { undoChip = null; undoLp = null }
-    }
-
-    private fun showUndo() {
-        view?.celebrate()
-        val c = undoChip ?: return
-        c.text = "Undo"
-        c.visibility = View.VISIBLE
-        positionChips()
-        main.removeCallbacks(hideUndo)
-        main.postDelayed(hideUndo, 5000)
-    }
-
     /** Keeps the little buttons next to the bubble. */
     private fun positionChips() {
         val bubble = view ?: return
@@ -470,14 +428,6 @@ class BubbleService : Service() {
             if (!visible) c.visibility = View.GONE
             p.x = lp.x + size - p.width + dpx(2)
             p.y = lp.y - dpx(2)
-            runCatching { wm.updateViewLayout(c, p) }
-        }
-        undoChip?.let { c ->
-            val p = undoLp ?: return@let
-            if (!visible) c.visibility = View.GONE
-            val w = if (c.width > 0) c.width else dpx(64)
-            p.x = (lp.x + size / 2 - w / 2).coerceIn(0, maxOf(0, dm.widthPixels - w))
-            p.y = if (lp.y > dpx(60)) lp.y - p.height - dpx(4) else lp.y + size + dpx(4)
             runCatching { wm.updateViewLayout(c, p) }
         }
         positionLive()
@@ -1292,7 +1242,7 @@ class BubbleService : Service() {
         if (s.typed) {
             val (first, rest) = fitToLimit(text, s.limit)
             if (InsertService.instance?.replaceLast(first) == true) {
-                lastText = first; buzz(15); showUndo()
+                lastText = first; buzz(15); view?.celebrate()
                 rest?.let { copyRest(it, s.limit) }
                 return
             }
@@ -1398,7 +1348,7 @@ class BubbleService : Service() {
         val typed = InsertService.instance?.let { runCatching { it.insert(text) }.getOrDefault(false) } ?: false
         if (typed) {
             buzz(15)
-            showUndo()
+            view?.celebrate()
             // Typed the part that fits; the rest goes on the clipboard for the next message.
             rest?.let { copyRest(it, limit) }
             return
@@ -1588,7 +1538,7 @@ class BubbleService : Service() {
             learnFrom(text, out)
             if (fresh != null) { deliver(out, limit); return }
             lastText = out
-            if (InsertService.instance?.replaceLast(out) == true) { buzz(15); toast("Corrected ✓"); showUndo() }
+            if (InsertService.instance?.replaceLast(out) == true) { buzz(15); toast("Corrected ✓"); view?.celebrate() }
             else { copyOut(out); toast("Corrected text copied: paste it over the old one") }
         }
         if (swapped != null) { apply(swapped); return }
@@ -1617,7 +1567,7 @@ class BubbleService : Service() {
         if (Royal.wanted(instruction) && (prefs.instantRoyal || !Ai.hasKey(this))) {
             val out = Royal.apply(text, prefs.charIntensity)
             if (fresh != null) deliver(out)
-            else if (InsertService.instance?.replaceLast(out) == true) { lastText = out; buzz(15); showUndo() }
+            else if (InsertService.instance?.replaceLast(out) == true) { lastText = out; buzz(15); view?.celebrate() }
             else { lastText = out; copyOut(out); toast("Copied: paste it over the old one") }
             return
         }
@@ -1626,7 +1576,7 @@ class BubbleService : Service() {
         if (who != null && Instant.has(who) && !Characters.isMix(who) && (prefs.instantChars || !Ai.hasKey(this))) {
             val out = Instant.apply(who, text, prefs.charIntensity) ?: text
             if (fresh != null) deliver(out, limit)
-            else if (InsertService.instance?.replaceLast(out) == true) { lastText = out; buzz(15); showUndo() }
+            else if (InsertService.instance?.replaceLast(out) == true) { lastText = out; buzz(15); view?.celebrate() }
             else { lastText = out; copyOut(out); toast("Copied: paste it over the old one") }
             return
         }
@@ -1640,7 +1590,7 @@ class BubbleService : Service() {
         aiJob({ Ai.rewrite(this, text, instructionFor(instruction) + mem, limit, who = who) }, onFail = { fresh?.let { deliver(it, limit) } }) { out ->
             if (fresh != null) { deliver(out, limit); return@aiJob }
             lastText = out
-            if (InsertService.instance?.replaceLast(out) == true) { buzz(15); toast("Rewritten ✓"); showUndo() }
+            if (InsertService.instance?.replaceLast(out) == true) { buzz(15); toast("Rewritten ✓"); view?.celebrate() }
             else { copyOut(out); toast("Rewritten text copied: paste it over the old one") }
         }
     }

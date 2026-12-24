@@ -63,9 +63,10 @@ class InsertService : AccessibilityService() {
 
     /** Screen y of the keyboard's top edge, or -1 when no keyboard is open. */
     fun keyboardTop(): Int {
-        val w = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } ?: return -1
-        val r = Rect()
-        w.getBoundsInScreen(r)
+        // The biggest one: the balloon over a key you tap can be a little keyboard window of its own.
+        val r = windows.filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            .map { w -> Rect().also { w.getBoundsInScreen(it) } }
+            .maxByOrNull { it.width().toLong() * it.height() } ?: return -1
         return if (r.height() > 0) r.top else -1
     }
 
@@ -96,7 +97,44 @@ class InsertService : AccessibilityService() {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
         })
+        if (ok) { main.postDelayed({ showCursor(node, text, cursor) }, 120); main.postDelayed({ showCursor(node, text, cursor) }, 450) }
         return ok
+    }
+
+    /**
+     * Some apps (YouTube's comments) resize the box after its text is replaced but stay scrolled to where the text was, so
+     * it looks empty. Moving the cursor one step and back makes the box scroll to it. Not once you've typed or moved it.
+     */
+    private fun showCursor(node: AccessibilityNodeInfo, text: String, cursor: Int) {
+        if (cursor < 1 || !runCatching { node.refresh() }.getOrDefault(false)) return
+        if (!node.isFocused || node.text?.toString() != text || node.textSelectionStart != cursor || node.textSelectionEnd != cursor) return
+        for (at in intArrayOf(cursor - 1, cursor)) node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, at)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, at)
+        })
+    }
+
+    /**
+     * Types [piece] at the cursor the way a keyboard does (Android 13+), so the app scrolls and redraws as if you typed it.
+     * True once the text box really changed; false = not possible here, use "set text".
+     */
+    private fun typeLikeKeyboard(node: AccessibilityNodeInfo, piece: String, before: String): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 33) return false
+        // Our own practice boxes: they share this thread, so the text would only arrive after the waiting below.
+        if (node.packageName?.toString() == packageName) return false
+        return runCatching {
+            val ime = inputMethod?.takeIf { it.currentInputStarted } ?: return false
+            // Only when the keyboard is in this very app.
+            if (ime.currentInputEditorInfo?.packageName != node.packageName?.toString()) return false
+            val typing = ime.currentInputConnection ?: return false
+            typing.commitText(piece, 1, null)
+            // It arrives a moment later. If it never does, "set text" puts the same result in, so nothing is typed twice.
+            repeat(15) {
+                Thread.sleep(20)
+                if (node.refresh() && (if (node.isShowingHintText) "" else node.text?.toString().orEmpty()) != before) return true
+            }
+            false
+        }.getOrDefault(false)
     }
 
     /** The text box still holds exactly what the last dictation left in it. */
@@ -176,6 +214,7 @@ class InsertService : AccessibilityService() {
         val current = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
         var start = node.textSelectionStart
         var end = node.textSelectionEnd
+        val cursorKnown = current.isEmpty() || (start in 0..current.length && end in 0..current.length)
         if (start < 0 || end < 0 || start > current.length || end > current.length) { start = current.length; end = current.length }
         if (start > end) { val t = start; start = end; end = t }
 
@@ -186,7 +225,7 @@ class InsertService : AccessibilityService() {
         if (after.isNotEmpty() && !after.first().isWhitespace()) piece = "$piece "
         val newText = before + piece + after
 
-        if (setText(node, newText, before.length + piece.length)) {
+        if ((cursorKnown && typeLikeKeyboard(node, piece, current)) || setText(node, newText, before.length + piece.length)) {
             last = LastInsert(node, current, newText, before.length, piece)
             return true
         }
