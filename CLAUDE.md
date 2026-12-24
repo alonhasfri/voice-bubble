@@ -83,10 +83,16 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
   as pictures). Swipe up = quick phrases as pills, pencil = edit (SettingsActivity extra "edit" = phrases).
 - Quiet voice (`Quiet.kt`, `Feature.QUIET`, pref "quietVoice", also on Windows): for whispering. Boosts the sound live in
   the recorder (up to 14×, high-pass 120 Hz, never raises the pauses), `hasSoftSpeech` instead of the fixed loudness limit,
-  no start/stop sounds, Mega puts Google last (it opens the mic itself, can't be boosted) and double-checks. Turns the
-  boost on by itself for 10 min after a soft recording (`Quiet.softLately`).
-- To see screens without a phone: Robolectric (native graphics) in a temporary test that draws activities to PNG; not kept
-  in the repo.
+  no start/stop sounds, Mega puts Google last (it opens the mic itself, can't be boosted) and double-checks.
+  "Notice whispering" (pref "quietAuto", on by default): `Quiet.Boost` hears that speech has no vocal-cord buzz
+  (`Quiet.buzzes`, pitch autocorrelation) → after ~1.3 s of whispering the boost starts and lifts what came before;
+  normal talking switches it off. The next dictations expect a whisper for 10 min (`Quiet.softLately`). A miss by Google
+  in Mega also makes the next try use another engine.
+- Animations (`Motion.kt`, in `BubbleView`, `BubbleService.burst/leave`, Home, pop-ups): bubble pops in with rings, colour
+  spreads on state changes, green tick when typed, shrinks away when off; Home slides in once; menus grow out of the bubble.
+  All via Android animators, so "Remove animations" on the phone turns them off.
+- To see screens without a phone: Robolectric (native graphics) in a temporary test that draws activities to PNG (`ShadowChoreographer.setPaused(true)`
+  + idle 40 ms per frame for animations); not kept in the repo.
 - Conversation Memory (`Memory.kt`, `MemoryActivity`; off by default): short-term per app + chat title
   (`InsertService.chatTitle`), RAM only, 30 min idle, cleared on screen off / bubble off; your dictations + the screen
   snapshot taken when you use reply/summary. Long-term facts ("<word>, remember that …", editable). Added to reply /

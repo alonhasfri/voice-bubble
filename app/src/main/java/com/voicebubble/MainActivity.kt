@@ -62,11 +62,15 @@ class MainActivity : Screen() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) = render()
 
+    private var entered = false           // Home has slid in once
+    private var shownOn: Boolean? = null   // the hero as you last saw it: turning it on or off is animated
+
     override fun render() {
         // A section opened from elsewhere (Style tab, Settings, "See all"): just that part, with a back arrow.
         intent.getStringExtra("section")?.let { renderSection(it); return }
 
         val page = Ui.page(this)
+        page.clipChildren = false   // the rings when you turn it on reach outside their box
         page.addView(Ui.header(this, "Voice Bubble", gear = true))
 
         update?.let { r -> page.addView(updateCard(r), Ui.lp(this, 16)) }
@@ -118,6 +122,7 @@ class MainActivity : Screen() {
         page.addView(activityCard(), Ui.lp(this, 10))
 
         Ui.tabScreen(this, page, "home")
+        if (!entered) { entered = true; Motion.rise(page) }
         updateStatusLine()
     }
 
@@ -289,14 +294,22 @@ class MainActivity : Screen() {
         val on = BubbleService.running
         val ready = Setup.readyToStart(this)
         val prefs = Prefs(this)
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        val stage = FrameLayout(this)
-        stage.addView(WaveView(this, on), FrameLayout.LayoutParams(Ui.MATCH, dp(84), Gravity.CENTER))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false }
+        val stage = FrameLayout(this).apply { clipChildren = false }
+        val turned = shownOn != null && shownOn != on
+        shownOn = on
+        stage.addView(WaveView(this, on, grow = turned || (!entered && on)), FrameLayout.LayoutParams(Ui.MATCH, dp(84), Gravity.CENTER))
+        if (turned && on) {
+            val b = Motion.Burst(this, p.accent, dp(50).toFloat(), 14)
+            stage.addView(b, FrameLayout.LayoutParams(dp(210), dp(210), Gravity.CENTER))
+            b.post { b.play(750) }
+        }
         stage.addView(BubbleView(this).apply {
             skin = Skins.byId(this@MainActivity, prefs.skin); animated = prefs.animSkins && on; alpha = if (on) 1f else 0.6f
             isClickable = true; isFocusable = true
             contentDescription = if (on) "Turn the bubble off" else "Turn the bubble on"
             setOnClickListener { toggleBubble() }
+            if (turned && on) appear(560)
         }, FrameLayout.LayoutParams(dp(124), dp(124), Gravity.CENTER))
         col.addView(stage, LinearLayout.LayoutParams(Ui.MATCH, dp(132)))
         col.addView(Ui.display(this, if (on) "Voice typing is on" else "Voice typing is off", 22f, p.ink).apply { gravity = Gravity.CENTER }, Ui.lp(this, 8))
@@ -534,7 +547,7 @@ class MainActivity : Screen() {
     private fun toggleBubble() {
         if (BubbleService.running) {
             startService(Intent(this, BubbleService::class.java).setAction(BubbleService.ACTION_STOP))
-            ticker.postDelayed({ render() }, 300)
+            ticker.postDelayed({ render() }, 380)
             return
         }
         val first = Setup.steps(this).firstOrNull { it.required && !it.done }

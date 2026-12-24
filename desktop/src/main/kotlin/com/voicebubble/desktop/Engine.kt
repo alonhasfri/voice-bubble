@@ -57,11 +57,11 @@ object Engine {
             MainWindow.open("models")
             return
         }
-        try { mic.start(prefs.quietVoice) } catch (e: Exception) {
+        try { mic.start(prefs.quietVoice, prefs.quietAuto) } catch (e: Exception) {
             toast("Couldn't use the microphone: ${e.message ?: "none found"}. Check Windows Settings → Privacy → Microphone.")
             return
         }
-        if (!prefs.quietVoice) Sound.start()
+        if (!prefs.quietVoice && !Quiet.softLately()) Sound.start()
         set(State.LISTENING)
         // Load the model meanwhile, so it's ready when you stop.
         worker.execute { runCatching { Whisper.ensureLoaded(Models.file(ctx, model).path) } }
@@ -97,7 +97,8 @@ object Engine {
         if (state != State.LISTENING) return
         val audio = mic.stop()
         liveToken++
-        if (!prefs.quietVoice) Sound.stop()
+        if (!prefs.quietVoice && !mic.whispering) Sound.stop()
+        Quiet.noteSoft(prefs.quietAuto && mic.whispering)
         if (!hasSpeech(audio)) { set(State.IDLE); toast("Didn't hear anything"); return }
         cancelled = false
         set(State.WORKING)
@@ -398,7 +399,7 @@ object Engine {
 
     fun hasSpeech(audio: FloatArray): Boolean {
         if (audio.size < Mic.RATE / 3) return false
-        if (prefs.quietVoice) return Quiet.hasSoftSpeech(audio)
+        if (prefs.quietVoice || mic.whispering) return Quiet.hasSoftSpeech(audio)
         val win = Mic.RATE / 10
         var best = 0.0
         var i = 0

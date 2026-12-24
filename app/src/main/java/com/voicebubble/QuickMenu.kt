@@ -47,6 +47,7 @@ class QuickMenu(
             addView(scroll, LinearLayout.LayoutParams(Ui.MATCH, maxHeight).apply { topMargin = dp(4) })
         }
         render()
+        Motion.rise(body, dy = 14, gap = 28, ms = 220, first = 40)
         return Popup.panel(c, "Quick menu", content, listOf(
             Popup.action(c, R.drawable.ui_gear, "All settings") { launch(SettingsActivity::class.java) },
             Popup.action(c, R.drawable.ui_x, "Close") { close() },
@@ -60,7 +61,11 @@ class QuickMenu(
 
     private fun render() {
         tabsBox.removeAllViews()
-        tabsBox.addView(Ui.segmented(c, tabs, lastTab) { lastTab = it; render(); scroll.scrollTo(0, 0) })
+        tabsBox.addView(Ui.segmented(c, tabs, lastTab) { val dir = if (it > lastTab) 1 else -1
+            lastTab = it; render(); scroll.scrollTo(0, 0)
+            // The new tab slides in from the side you went to.
+            if (Motion.on) { body.alpha = 0f; body.translationX = dir * dp(36).toFloat(); body.animate().alpha(1f).translationX(0f).setDuration(200).start() }
+        })
         body.removeAllViews()
         when (lastTab) {
             0 -> voice()
@@ -148,7 +153,7 @@ class QuickMenu(
     private fun voice() {
         val line = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(
-            round(R.drawable.ui_quiet, "Quiet voice", prefs.quietVoice) { prefs.quietVoice = it },
+            round(R.drawable.ui_quiet, "Quiet voice", prefs.quietVoice || Quiet.softLately()) { prefs.quietVoice = it; if (!it) Quiet.noteSoft(false) },
             round(R.drawable.ui_wand, "Fix mistakes", prefs.aiFix) { prefs.aiFix = it },
             round(R.drawable.ui_type, "Caps lock", prefs.capsLock) { prefs.capsLock = it },
             round(R.drawable.ui_bell, "Sounds", Features.isOn(c, Feature.SOUNDS)) { Features.set(c, Feature.SOUNDS, it) },

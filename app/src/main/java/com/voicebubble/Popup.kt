@@ -87,15 +87,25 @@ object Popup {
     }
 }
 
-/** Sound bars on both sides of the bubble on Home: lively when it's on, a flat line of dots when it's off. */
-class WaveView(c: Context, private val on: Boolean) : View(c) {
+/**
+ * Sound bars on both sides of the bubble on Home: they move like a voice when it's on, a flat line of dots when it's off.
+ * [grow]: it was just turned on or off, so they rise from (or sink to) the dots, the middle ones first.
+ */
+class WaveView(c: Context, private val on: Boolean, private val grow: Boolean = false) : View(c) {
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val heights = floatArrayOf(.22f, .5f, .34f, .78f, .46f, .9f, .6f, .3f)
+    private val colors = Ui.pal(c)
+    private var t = 1f
+    private var started = false
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (grow && !started) { started = true; Motion.run(0f, 1f, 620) { t = it; invalidate() } }
+    }
     override fun onDraw(canvas: android.graphics.Canvas) {
-        val p = Ui.pal(context)
         val w = Ui.dp(context, 5).toFloat(); val step = w * 2.3f
         val half = Ui.dp(context, 70)
-        paint.color = if (on) p.accent else p.hint
+        val moves = on && Motion.on
+        val now = if (moves) (android.os.SystemClock.uptimeMillis() % 3_600_000L) / 1000.0 else 0.0
         for (side in listOf(-1, 1)) {
             var i = 0
             while (true) {
@@ -103,11 +113,17 @@ class WaveView(c: Context, private val on: Boolean) : View(c) {
                 if (x < w || x > width - w) break
                 val fade = 1f - i / 11f
                 if (fade <= 0f) break
-                paint.alpha = (255 * fade * (if (on) 1f else .55f)).toInt()
-                val h = if (on) maxOf(w, height * heights[i % heights.size] * (0.45f + 0.55f * fade)) else w
+                // How far this bar is up: 0 = a dot, 1 = its full height.
+                val q = ((t * 1.7f) - i * 0.07f).coerceIn(0f, 1f)
+                val up = if (on) q else if (grow) 1f - q else 0f
+                paint.color = if (up > 0f) colors.accent else colors.hint
+                paint.alpha = (255 * fade * (.55f + .45f * up)).toInt()
+                val sway = if (moves) (0.78f + 0.22f * kotlin.math.sin(now * 3.4 - i * 0.75)).toFloat() else 1f
+                val h = maxOf(w, w + (height * heights[i % heights.size] * (0.45f + 0.55f * fade) * sway - w) * up)
                 canvas.drawRoundRect(x - w / 2, height / 2f - h / 2, x + w / 2, height / 2f + h / 2, w / 2, w / 2, paint)
                 i++
             }
         }
+        if (moves && isShown) postInvalidateDelayed(33)
     }
 }

@@ -36,23 +36,28 @@ class Mic {
     @Volatile var level = 0f; private set
     @Volatile private var running = false
     private var thread: Thread? = null
+    private var ears: Quiet.Boost? = null
+    /** You whispered (also after stopping). */
+    val whispering get() = ears?.whispering == true
 
     /** Starts listening. Throws when there's no microphone. */
-    fun start(quiet: Boolean = false) {
+    fun start(quiet: Boolean = false, notice: Boolean = false) {
         val l = open()
         line = l; size = 0; running = true
+        val boost = if (quiet || notice) Quiet.Boost(RATE, always = quiet, expect = !quiet && Quiet.softLately()) else null
+        ears = boost
         l.start()
         thread = Thread({
             val buf = ByteArray(RATE / 10 * 2)
-            val boost = if (quiet) Quiet.Boost(RATE) else null
             val pcm = ShortArray(RATE / 10)
             while (running) {
                 val n = l.read(buf, 0, buf.size)
                 if (n <= 0) continue
                 var sum = 0.0
                 for (i in 0 until n / 2) pcm[i] = ((buf[2 * i + 1].toInt() shl 8) or (buf[2 * i].toInt() and 0xFF)).toShort()
-                boost?.apply(pcm, n / 2)
+                val before = boost?.apply(pcm, n / 2) ?: 1f
                 synchronized(this) {
+                    if (before > 1f) for (i in 0 until size) samples[i] = (samples[i] * before).coerceIn(-1f, 1f)
                     for (i in 0 until n / 2) {
                         val v = pcm[i] / 32768f
                         if (size >= MAX) break

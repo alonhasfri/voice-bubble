@@ -25,11 +25,14 @@ class Recorder {
     /** Loudest moment of the real sound, before any boost (0..1). */
     @Volatile var rawPeak = 0f
         private set
+    /** You whispered (also after stopping, until the next start). */
+    val whispering get() = boost?.whispering == true
+    val unsure get() = boost?.unsure == true
 
     /** Throws if the microphone can't be opened (no permission, or another app holds it). */
     @SuppressLint("MissingPermission")
-    fun start(quiet: Boolean = false) {
-        boost = if (quiet) Quiet.Boost(RATE) else null
+    fun start(quiet: Boolean = false, notice: Boolean = false) {
+        boost = if (quiet || notice) Quiet.Boost(RATE, always = quiet, expect = !quiet && Quiet.softLately()) else null
         rawPeak = 0f
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(
@@ -57,8 +60,10 @@ class Recorder {
                 var raw = 0.0
                 for (i in 0 until n) { val v = buf[i] / 32768.0; raw += v * v }
                 rawPeak = maxOf(rawPeak, sqrt(raw / n).toFloat())
-                boost?.apply(buf, n)
+                val b = boost
+                val before = b?.apply(buf, n) ?: 1f
                 synchronized(this) {
+                    if (before > 1f) b?.lift(data, size, before)
                     if (size + n > data.size) data = data.copyOf(maxOf(data.size * 2, size + n))
                     System.arraycopy(buf, 0, data, size, n)
                     size += n

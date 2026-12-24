@@ -104,6 +104,10 @@ class Prefs(private val ctx: Context) {
     var quietVoice: Boolean
         get() = p.getBoolean("quietVoice", false)
         set(v) = p.edit().putBoolean("quietVoice", v).apply()
+    /** Notice whispering while you talk, and use quiet voice for it by itself. */
+    var quietAuto: Boolean
+        get() = p.getBoolean("quietAuto", true)
+        set(v) = p.edit().putBoolean("quietAuto", v).apply()
     /** While a keyboard is open, sit right above it (instead of where you left it). */
     var dockAboveKeyboard: Boolean
         get() = p.getBoolean("dock", true)

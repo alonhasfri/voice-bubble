@@ -231,6 +231,39 @@ class QuietTest {
         org.junit.Assert.assertTrue(Audio.frameRms(out).maxOrNull()!! > 0.04f)
         org.junit.Assert.assertTrue(Audio.trimSilence(out).size > 16000 * 2)
     }
+    /** Words like [sound], but with a buzzing voice (130 Hz pulses through a soft filter). */
+    private fun voice(level: Double, sec: Int = 4): ShortArray {
+        var f = 0.0
+        return ShortArray(16000 * sec) { i ->
+            val on = (i / 1600) % 8 < 5
+            f = f * 0.8 + (if (i % 123 == 0) 1.0 else 0.0)
+            (((if (on) f * level * 5 else 0.0) + r.nextGaussian() * 0.0008) * 32768).toInt().coerceIn(-32768, 32767).toShort()
+        }
+    }
+    private fun listen(s: ShortArray, expect: Boolean = false): Pair<Quiet.Boost, ShortArray> {
+        val b = Quiet.Boost(always = false, expect = expect); val out = ShortArray(s.size); val buf = ShortArray(1600)
+        for (k in 0 until s.size / 1600) {
+            System.arraycopy(s, k * 1600, buf, 0, 1600)
+            val before = b.apply(buf, 1600); if (before > 1f) b.lift(out, k * 1600, before)
+            System.arraycopy(buf, 0, out, k * 1600, 1600)
+        }
+        return b to out
+    }
+    @org.junit.Test fun noticesWhispering() {
+        val (b, out) = listen(sound(0.0008, 0.005))
+        org.junit.Assert.assertTrue(b.whispering)
+        // The words before it noticed are boosted too.
+        org.junit.Assert.assertTrue(Audio.frameRms(raw(out)).take(8).maxOrNull()!! > 0.03f)
+    }
+    @org.junit.Test fun normalVoiceIsLeftAlone() {
+        for (level in listOf(0.01, 0.1)) {
+            val v = voice(level); val (b, out) = listen(v)
+            org.junit.Assert.assertFalse(b.whispering)
+            org.junit.Assert.assertArrayEquals(v, out)
+            org.junit.Assert.assertFalse(listen(voice(level), expect = true).first.whispering)   // back to normal by itself
+        }
+        org.junit.Assert.assertFalse(listen(sound(0.0008, 0.0)).first.whispering)   // an empty room
+    }
     @org.junit.Test fun silenceIsStillSilence() {
         org.junit.Assert.assertFalse(Quiet.hasSoftSpeech(boosted(sound(0.0008, 0.0))))
         org.junit.Assert.assertFalse(Quiet.hasSoftSpeech(boosted(sound(0.01, 0.0))))

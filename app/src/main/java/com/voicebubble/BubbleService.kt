@@ -118,13 +118,46 @@ class BubbleService : Service() {
     private val hideClose = Runnable { closeChip?.visibility = View.GONE }
     private val hideUndo = Runnable { undoChip?.visibility = View.GONE }
 
+    private var leavingFor = 0     // turning off: the start this belongs to
+    private var fading = false     // hiding because the keyboard closed
+    private var closing: View? = null   // a pop-up on its way out
+    private var burst: View? = null
+
+    /** The bubble shrinks away, then the service stops (unless it was turned on again meanwhile). */
+    private fun leave(startId: Int) {
+        val v = view
+        if (v == null || v.visibility != View.VISIBLE) { stopSelf(startId); leavingFor = 0; return }
+        val first = leavingFor == 0
+        leavingFor = startId
+        if (first) v.vanish { if (leavingFor != 0) stopSelf(leavingFor) }
+    }
+
+    /** Rings around the bubble, in a small window of their own that touches go through. */
+    private fun burst(color: Int, sparks: Int) {
+        if (!Motion.on || view?.visibility != View.VISIBLE) return
+        endBurst()
+        val side = (size * 2.3f).toInt()
+        val b = Motion.Burst(this, color, size / 2f - dpx(8), sparks)
+        val p = overlayParams(side, side).apply {
+            x = lp.x + (size - side) / 2; y = lp.y + (size - side) / 2
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            alpha = 0.78f   // Android blocks touches under see-through windows that are more solid than 80%
+        }
+        if (runCatching { wm.addView(b, p) }.isFailure) return
+        burst = b
+        b.play { if (burst === b) main.post { endBurst() } }
+    }
+    private fun endBurst() { burst?.let { runCatching { wm.removeView(it) } }; burst = null }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopSelf()
+            leave(startId)
             return START_NOT_STICKY
         }
+        // Turned on again while it was still shrinking away.
+        if (leavingFor != 0) { leavingFor = 0; fading = false; view?.appear() }
         // Must be started while the app is on screen: that is what gives the bubble microphone access.
         try {
             if (Build.VERSION.SDK_INT >= 30) {
@@ -149,7 +182,8 @@ class BubbleService : Service() {
             override fun onReceive(c: android.content.Context, i: Intent) { Memory.clearChats() }
         }.also { registerReceiver(it, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         appWm = getSystemService(WINDOW_SERVICE) as WindowManager
-        if (view == null) {
+        val fresh = view == null
+        if (fresh) {
             addBubble()
             watcher = KeyboardWatcher(this, appWm) { open, top ->
                 keyboardOpen = open
@@ -162,6 +196,10 @@ class BubbleService : Service() {
         applySize()
         refreshLook()
         updateBubble()
+        if (fresh && view?.visibility == View.VISIBLE) {
+            view?.appear()
+            main.postDelayed({ burst(Color.rgb(140, 124, 255), 12) }, 90)
+        }
         tileChanged()
         // Load the model now so the first transcription doesn't wait for it.
         if (prefs.engine == "live") Thread { Live.ensureLoaded(this, Live.byId(prefs.liveModelId)) }.start()
@@ -268,8 +306,9 @@ class BubbleService : Service() {
     }
 
     private fun removeExtras() {
-        listOf<View?>(capsChip, closeChip, undoChip, replyPanel, normalChip).forEach { it?.let { x -> runCatching { wm.removeView(x) } } }
-        capsChip = null; closeChip = null; undoChip = null; replyPanel = null; normalChip = null
+        endBurst()
+        listOf<View?>(capsChip, closeChip, undoChip, replyPanel, normalChip, closing).forEach { it?.let { x -> runCatching { wm.removeView(x) } } }
+        capsChip = null; closeChip = null; undoChip = null; replyPanel = null; normalChip = null; closing = null
     }
 
     private fun chip(label: String, sizeDp: Int, desc: String, onClick: () -> Unit): TextView = TextView(this).apply {
@@ -348,7 +387,7 @@ class BubbleService : Service() {
     private fun addCloseChip() {
         val c = chip("✕", 30, "Turn the bubble off") {
             toast("Bubble off. Turn it on in the app or from Quick Settings")
-            stopSelf()
+            startService(Intent(this, BubbleService::class.java).setAction(ACTION_STOP))
         }.apply {
             textSize = 14f
             setTextColor(Color.WHITE)
@@ -388,6 +427,7 @@ class BubbleService : Service() {
     }
 
     private fun showUndo() {
+        view?.celebrate()
         val c = undoChip ?: return
         c.text = "Undo"
         c.visibility = View.VISIBLE
@@ -503,6 +543,7 @@ class BubbleService : Service() {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX; downY = e.rawY; startX = lp.x; startY = lp.y
+                    v.isPressed = true
                     moveMode = false; held = false; slid = false; pinched = false
                     main.postDelayed(hold, HOLD_MS)
                 }
@@ -523,6 +564,7 @@ class BubbleService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     main.removeCallbacks(hold)
+                    v.isPressed = false
                     v.moving = false
                     touchDragging = false
                     if (moveMode) {
@@ -539,7 +581,7 @@ class BubbleService : Service() {
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    main.removeCallbacks(hold); v.moving = false; touchDragging = false; updateBubble()
+                    main.removeCallbacks(hold); v.isPressed = false; v.moving = false; touchDragging = false; updateBubble()
                 }
             }
             true
@@ -585,6 +627,7 @@ class BubbleService : Service() {
             }
             if (!recorder.isRecording) return
             v.level = recorder.level
+            if (!whisperTold && recorder.whispering) { whisperTold = true; toast("You're whispering: quiet voice on") }
             v.seconds = recorder.seconds
             main.postDelayed(this, 50)
         }
@@ -693,6 +736,7 @@ class BubbleService : Service() {
     private var screenOff: android.content.BroadcastReceiver? = null
     private var googleLevel = 0f
     private var quietGoogleTold = false
+    private var whisperTold = false
     private var googleStart = 0L
     private val listening get() = recorder.isRecording || googleOn
 
@@ -811,7 +855,8 @@ class BubbleService : Service() {
         s.engineUsed = when { s.deepgram != null -> "deepgram"; s.cloud -> "cloud"; s.parakeet -> "parakeet"; s.live != null -> "live"; else -> "whisper" }
         try {
             recorder.onMaxReached = { main.post { if (recorder.isRecording) finishRecording() } }
-            recorder.start(quiet)
+            recorder.start(prefs.quietVoice, prefs.quietAuto)
+            whisperTold = quiet
         } catch (e: Exception) {
             s.live?.cancel()
             toast("Can't use the microphone. Open Voice Bubble and press Start again")
@@ -819,7 +864,7 @@ class BubbleService : Service() {
         }
         session = s
         buzz(30)
-        if (!prefs.quietVoice) Sounds.start(prefs.sound)
+        if (!quiet) Sounds.start(prefs.sound)
         setState(BubbleView.State.RECORDING)
         main.post(ticker)
         main.postDelayed(chunker, if (s.deepgram != null) 100 else if (s.live != null) 150 else 1000)
@@ -866,7 +911,9 @@ class BubbleService : Service() {
                 val said = clean(text).takeIf { it.isNotEmpty() }
                 if (said == null) {
                     endSession(); working = false; setState(BubbleView.State.IDLE)
-                    toast(err?.let { "Google speech: $it" } ?: "Didn't hear anything")
+                    // Google may have missed a whisper (its sound can't be boosted): Mega uses another engine next time.
+                    if (err == null && prefs.engine == "mega" && prefs.quietAuto) { Quiet.noteSoft(true); toast("Didn't hear you. Try again: I'll listen closer") }
+                    else toast(err?.let { "Google speech: $it" } ?: "Didn't hear anything")
                     return@post
                 }
                 worker.execute { if (s.token == sessionToken) afterSpeech(s, said, false, seconds, caps) }
@@ -890,7 +937,7 @@ class BubbleService : Service() {
             }
             s.deepgram?.let { d ->
                 val total = recorder.sampleCount
-                if (total > s.fed) { d.feed(recorder.copy(s.fed, total)); s.fed = total }
+                if (total > s.fed && !(recorder.unsure && total < Recorder.RATE * 4)) { d.feed(recorder.copy(s.fed, total)); s.fed = total }
                 main.postDelayed(this, 100)
                 return
             }
@@ -926,7 +973,7 @@ class BubbleService : Service() {
 
     /** Was anything said? Soft speech counts too, as long as it stands out from the room. */
     private fun heard(audio: FloatArray) =
-        if (prefs.quietVoice || Quiet.softLately() || recorder.rawPeak < 0.02f) Quiet.hasSoftSpeech(audio) else hasSpeech(audio)
+        if (prefs.quietVoice || recorder.whispering || recorder.rawPeak < 0.02f) Quiet.hasSoftSpeech(audio) else hasSpeech(audio)
 
     /** The quietest 100 ms between 15 and 26 seconds in. */
     private fun quietestCut(seg: FloatArray): Int {
@@ -981,7 +1028,7 @@ class BubbleService : Service() {
         main.removeCallbacks(chunker)
         val audio = recorder.stop()
         buzz(30)
-        if (!prefs.quietVoice) Sounds.stop(prefs.sound)
+        if (!prefs.quietVoice && !recorder.whispering) Sounds.stop(prefs.sound)
         if (s == null || !heard(audio)) {
             endSession()
             setState(BubbleView.State.IDLE)
@@ -995,8 +1042,9 @@ class BubbleService : Service() {
         val room = Mega.room(audio)
         Mega.noteRoom(room)
         s.noisy = room?.noisy == true
-        // You talked softly: the next recordings are boosted by themselves until you talk louder again.
-        Quiet.noteSoft(recorder.rawPeak < 0.04f)
+        // You whispered: the next recordings expect it, until you talk normally again.
+        Quiet.noteSoft(prefs.quietAuto && recorder.whispering)
+        if (s.deepgram != null && recorder.whispering && prefs.engine == "mega" && with(Mega) { doubleCheckInNoise } && Mega.canDoubleCheck(this)) s.doubleCheck = true
         if (s.deepgram != null && !s.doubleCheck && s.noisy && prefs.engine == "mega" && with(Mega) { doubleCheckInNoise } && Mega.canDoubleCheck(this)) {
             s.doubleCheck = true; toast("Noisy here: double-checking with Groq")
         }
@@ -1683,8 +1731,10 @@ class BubbleService : Service() {
         runCatching { wm.addView(panel, p) }.onFailure { replyPanel = null; return }
         panel.pivotX = (lp.x + size / 2 - p.x).toFloat().coerceIn(0f, w.toFloat())
         panel.pivotY = if (atTop) 0f else panel.measuredHeight.toFloat()
-        panel.alpha = 0f; panel.scaleX = 0.92f; panel.scaleY = 0.92f
-        panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(170).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        panel.alpha = 0f; panel.scaleX = 0.7f; panel.scaleY = 0.7f
+        // Grows out of the bubble.
+        panel.animate().alpha(1f).setDuration(120).start()
+        Motion.run(0.7f, 1f, 280, android.view.animation.OvershootInterpolator(1.1f)) { panel.scaleX = it; panel.scaleY = it }
     }
 
     /** Window y just above the keyboard (or the bubble when no keyboard was seen yet). */
@@ -1751,15 +1801,27 @@ class BubbleService : Service() {
     }
 
     private fun hideReplies() {
-        replyPanel?.let { runCatching { wm.removeView(it) } }
+        val v = replyPanel ?: return
         replyPanel = null
+        closing?.let { runCatching { wm.removeView(it) } }
+        closing = v
+        // Back into the bubble; touches already go through it.
+        (v.layoutParams as? WindowManager.LayoutParams)?.let { p ->
+            p.flags = p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            runCatching { wm.updateViewLayout(v, p) }
+        }
+        Motion.run(1f, 0f, 130, android.view.animation.AccelerateInterpolator(), end = {
+            main.post { if (closing === v) { runCatching { wm.removeView(v) }; closing = null } }
+        }) { v.alpha = it; v.scaleX = 0.8f + 0.2f * it; v.scaleY = v.scaleX }
     }
 
     // ---------------- bubble placement ----------------
 
     private fun setState(s: BubbleView.State) {
+        val started = s == BubbleView.State.RECORDING && view?.state != s
         view?.state = s
         updateBubble()
+        if (started) burst(Color.rgb(255, 84, 92), 0)
         // A switch of "Type into apps" during a recording is applied once it's done.
         if (s == BubbleView.State.IDLE) reattach()
     }
@@ -1817,7 +1879,13 @@ class BubbleService : Service() {
             val app = AppDetector.current(this)
             if (app != skinApp) { skinApp = app; v.skin = skinFor(app) }
         }
-        if (v.visibility != vis) v.visibility = vis
+        if (show) {
+            if (v.visibility != View.VISIBLE || fading) { fading = false; v.visibility = View.VISIBLE; if (leavingFor == 0) v.appear(300) }
+        } else if (v.visibility == View.VISIBLE && !fading && leavingFor == 0) {
+            // Just made (started without a keyboard open): simply hidden, nothing to fade.
+            if (!v.isLaidOut) v.visibility = View.GONE
+            else { fading = true; v.vanish(130) { if (fading) { fading = false; v.visibility = View.GONE; positionChips() } } }
+        }
         liveView?.visibility = vis
 
         val dock = dockedY()

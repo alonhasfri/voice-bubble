@@ -73,6 +73,7 @@ class SettingsActivity : Screen() {
         Item("Parakeet (offline, calls)", "parakeet offline no internet call phone call download", "speech") { open(ModelActivity::class.java) },
         Item("Language I speak", "language hebrew english keyboard speak auto", "speech") { openCat("speech") },
         Item("Quiet voice", "quiet whisper whispering soft low voice night boost louder hear", "speech") { openCat("speech") },
+        Item("Notice whispering", "whisper automatic auto detect quiet", "speech") { openCat("speech") },
         Item("Extra accuracy", "accuracy slower careful", "speech") { section("options") },
         Item("Live text", "live text words while talking preview", "speech") { section("options") },
         Item("Test my phone", "test benchmark fastest model", "speech") { open(PhoneTestActivity::class.java) },
@@ -164,7 +165,9 @@ class SettingsActivity : Screen() {
                         }.setNegativeButton("Cancel", null).show()
                     },
                     Ui.switchRow(this, R.drawable.ui_quiet, "blue", "Quiet voice",
-                        "For whispering: boosts your voice, no start and stop sounds. Not with the Google engine", prefs.quietVoice) { on -> prefs.quietVoice = on },
+                        "Always on: boosts your voice, no start and stop sounds. Not with the Google engine", prefs.quietVoice) { on -> prefs.quietVoice = on },
+                    Ui.switchRow(this, R.drawable.ui_wand, "blue", "Notice whispering",
+                        "Turns quiet voice on by itself when you whisper, and off when you talk normally", prefs.quietAuto) { on -> prefs.quietAuto = on; if (!on) Quiet.noteSoft(false) },
                     Ui.row(this, R.drawable.ui_mic, "blue", "More speech options", sub = "Live text, extra accuracy, learn how I talk") { section("options") },
                     Ui.row(this, R.drawable.ui_target, "green", "Test my phone", sub = "Which model is fastest and most accurate here") { open(PhoneTestActivity::class.java) },
                     Ui.row(this, R.drawable.ui_file, "orange", "Recording to text", sub = "Voice notes and audio files, any length") { open(VoiceNoteActivity::class.java) },

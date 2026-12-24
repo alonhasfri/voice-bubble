@@ -110,7 +110,54 @@ class BubbleView(context: Context) : View(context) {
     enum class State { IDLE, RECORDING, WORKING }
 
     var state = State.IDLE
-        set(v) { field = v; alpha = if (v == State.IDLE) 0.85f else 1f; invalidate() }
+        set(v) {
+            val was = field
+            field = v; alpha = if (v == State.IDLE) 0.85f else 1f
+            if (was != v) change(was, v) else invalidate()
+        }
+    /** What's being drawn: the state, or the one it's changing from. */
+    private var look = State.IDLE
+
+    // ----- animations: popping in and out, the new colour spreading from the middle, a tick when it's typed -----
+    private var grow = 1f
+    private var growing: android.animation.ValueAnimator? = null
+    private var before: State? = null
+    private var spread = 1f
+    private var spreading: android.animation.ValueAnimator? = null
+    private var squish = 1f
+    private var squishing: android.animation.ValueAnimator? = null
+    private var tick = 1f
+    private var ticking: android.animation.ValueAnimator? = null
+
+    /** Pops in with a little bounce. */
+    fun appear(ms: Long = 460) {
+        growing?.cancel()
+        growing = Motion.run(if (grow < 1f) grow else 0f, 1f, ms, android.view.animation.OvershootInterpolator(1.8f)) { grow = it; invalidate() }
+    }
+    /** Shrinks away, then [end]. */
+    fun vanish(ms: Long = 170, end: () -> Unit) {
+        growing?.cancel()
+        growing = Motion.run(grow, 0f, ms, android.view.animation.AccelerateInterpolator(), end) { grow = it; invalidate() }
+    }
+    /** A green tick for a moment: your words are in. */
+    fun celebrate() {
+        ticking?.cancel()
+        if (Motion.on) ticking = Motion.run(0f, 1f, 750, android.view.animation.LinearInterpolator()) { tick = it; invalidate() }
+    }
+    private fun change(from: State, to: State) {
+        spreading?.cancel()
+        before = from
+        if (to == State.RECORDING) { shownLevel = 0f; ticking?.cancel(); tick = 1f }
+        spreading = Motion.run(0f, 1f, 280, end = { before = null; invalidate() }) { spread = it; invalidate() }
+    }
+    override fun drawableStateChanged() {
+        super.drawableStateChanged()
+        val to = if (isPressed) 0.9f else 1f
+        if (squish != to && isAttachedToWindow) {
+            squishing?.cancel()
+            squishing = Motion.run(squish, to, if (isPressed) 80 else 200) { squish = it; invalidate() }
+        }
+    }
     var level = 0f
     /** Caps lock on: a small "A" badge in the corner. */
     var caps = false
@@ -501,10 +548,47 @@ class BubbleView(context: Context) : View(context) {
     override fun onDraw(c: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
+        val size = maxOf(0f, grow) * squish
+        if (size <= 0f) return
+        val all = c.save()
+        c.scale(size, size, cx, cy)
+        val old = before
+        if (old != null) {
+            // The new look spreads over the old one from the middle.
+            look = old; drawLook(c)
+            clip.reset(); clip.addCircle(cx, cy, maxOf(1f, width * 0.72f * spread), Path.Direction.CW)
+            c.clipPath(clip)
+        }
+        look = state; drawLook(c)
+        c.restoreToCount(all)
+        if (tick < 1f) drawTick(c, cx, cy, minOf(width, height) / 2f - 8 * d)
+    }
+
+    private val clip = Path()
+
+    private fun drawTick(c: Canvas, cx: Float, cy: Float, r: Float) {
+        val show = minOf(1f, tick / 0.18f) * minOf(1f, (1f - tick) / 0.2f)   // in, stay, out
+        fill.shader = null
+        fill.color = Color.argb((255 * show).toInt(), 34, 170, 98)
+        c.drawCircle(cx, cy, r * (0.7f + 0.3f * show), fill)
+        // The tick is drawn like with a pen.
+        val q = ((tick - 0.1f) / 0.3f).coerceIn(0f, 1f)
+        val x0 = cx - r * 0.42f; val y0 = cy + r * 0.04f; val x1 = cx - r * 0.1f; val y1 = cy + r * 0.34f; val x2 = cx + r * 0.44f; val y2 = cy - r * 0.32f
+        clip.reset(); clip.moveTo(x0, y0)
+        val a = minOf(1f, q / 0.4f); clip.lineTo(x0 + (x1 - x0) * a, y0 + (y1 - y0) * a)
+        if (q > 0.4f) { val b = (q - 0.4f) / 0.6f; clip.lineTo(x1 + (x2 - x1) * b, y1 + (y2 - y1) * b) }
+        ring.color = Color.argb((255 * show).toInt(), 255, 255, 255)
+        ring.strokeWidth = r * 0.17f; ring.strokeCap = Paint.Cap.ROUND; ring.strokeJoin = Paint.Join.ROUND
+        if (q > 0f) c.drawPath(clip, ring)
+    }
+
+    private fun drawLook(c: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
         val r = minOf(width, height) / 2f - 8 * d
 
         fill.shader = null
-        when (state) {
+        when (look) {
             State.IDLE -> {
                 fill.color = skin.idle
                 skin.idle2?.let { fill.shader = LinearGradient(cx - r, cy - r, cx + r, cy + r, skin.idle, it, Shader.TileMode.CLAMP) }
@@ -516,7 +600,7 @@ class BubbleView(context: Context) : View(context) {
             State.WORKING -> fill.color = Color.rgb(106, 63, 217)
         }
 
-        if (state == State.RECORDING) {
+        if (look == State.RECORDING) {
             // Ring grows with your voice.
             shownLevel += (level - shownLevel) * 0.35f
             ring.color = Color.argb(110, 222, 48, 56)
@@ -525,7 +609,7 @@ class BubbleView(context: Context) : View(context) {
         }
         val shape = shapePath(cx, cy, r)
         skin.glow?.let { g ->
-            if (state == State.IDLE) {
+            if (look == State.IDLE) {
                 glowPaint.color = g
                 glowPaint.strokeWidth = 3 * d
                 glowPaint.maskFilter = BlurMaskFilter(4 * d, BlurMaskFilter.Blur.NORMAL)
@@ -533,7 +617,7 @@ class BubbleView(context: Context) : View(context) {
             }
         }
         c.drawPath(shape, fill)
-        if (state == State.IDLE && skin.pattern == "galaxy") {
+        if (look == State.IDLE && skin.pattern == "galaxy") {
             // A few stars.
             for ((fx, fy, fs) in listOf(Triple(-0.5f, -0.35f, 1.4f), Triple(0.45f, -0.5f, 1f), Triple(0.55f, 0.3f, 1.6f),
                     Triple(-0.3f, 0.55f, 1f), Triple(0.1f, -0.7f, 0.8f), Triple(-0.65f, 0.15f, 0.9f), Triple(0.25f, 0.62f, 0.8f))) {
@@ -542,16 +626,16 @@ class BubbleView(context: Context) : View(context) {
                 c.drawCircle(cx + fx * r, cy + fy * r, fs * d * (0.7f + 0.5f * tw), iconFill)
             }
         }
-        if (state == State.IDLE) drawPattern(c, cx, cy, r)
+        if (look == State.IDLE) drawPattern(c, cx, cy, r)
         // Drawn characters keep their clean sticker look: no shading or gloss over the face.
-        if (state == State.IDLE && detailed && skin.pattern != "image" && !(skin.pattern == "art" && skin.category == "characters")) drawDetail(c, cx, cy, r)
+        if (look == State.IDLE && detailed && skin.pattern != "image" && !(skin.pattern == "art" && skin.category == "characters")) drawDetail(c, cx, cy, r)
         if (moving) {
             ring.color = Color.WHITE
             ring.strokeWidth = 2.5f * d
             c.drawPath(shape, ring)
         }
 
-        val ink = if (state == State.IDLE) skin.icon else Color.WHITE
+        val ink = if (look == State.IDLE) skin.icon else Color.WHITE
         icon.color = ink
         iconFill.color = ink
         text.color = ink
@@ -581,7 +665,7 @@ class BubbleView(context: Context) : View(context) {
             iconFill.color = ink
         }
 
-        if (state == State.WORKING) {
+        if (look == State.WORKING) {
             ring.color = Color.WHITE
             ring.strokeWidth = 3 * d
             ring.strokeCap = Paint.Cap.ROUND
@@ -595,7 +679,7 @@ class BubbleView(context: Context) : View(context) {
         // Heart and star are drawn a bit higher/smaller so the icon sits in their middle.
         val s = r / 22f * (if (skin.shape == "circle") 1f else 0.85f)
         val oy = if (skin.shape == "heart") -r * 0.1f else 0f
-        if (state == State.RECORDING) {
+        if (look == State.RECORDING) {
             // Stop square plus the running time: tap again to finish.
             val q = 6.5f * s
             c.drawRoundRect(RectF(cx - q, cy + oy - q - 4 * s, cx + q, cy + oy + q - 4 * s), 2.5f * s, 2.5f * s, iconFill)
@@ -625,6 +709,6 @@ class BubbleView(context: Context) : View(context) {
 
     /** Animated skin, idle and on screen: draw the next frame (about 30 a second). */
     private fun keepMoving() {
-        if (animated && state == State.IDLE && skin.pattern in animatedPatterns && isShown) postInvalidateDelayed(33)
+        if (animated && look == State.IDLE && skin.pattern in animatedPatterns && isShown) postInvalidateDelayed(33)
     }
 }

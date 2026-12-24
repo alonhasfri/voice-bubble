@@ -300,6 +300,7 @@ object MainWindow {
         rows += K.switchRow("ui_type", "blue", "Live text", "Shows your words next to the bubble as you talk", prefs.liveText) { prefs.liveText = it }
         rows += K.switchRow("ui_target", "green", "Extra accuracy", "Slower, more careful", prefs.extraAccuracy) { prefs.extraAccuracy = it }
         rows += K.switchRow("ui_mic", "green", "Quiet voice", "For whispering or talking softly: boosts your voice, no start and stop sounds", prefs.quietVoice) { prefs.quietVoice = it }
+        rows += K.switchRow("ui_wand", "green", "Notice whispering", "Turns quiet voice on by itself when you whisper", prefs.quietAuto) { prefs.quietAuto = it }
         rows += K.switchRow("ui_bell", "gold", "Sounds", "A soft sound when it starts and stops listening", prefs.sound != "off") { prefs.sound = if (it) "chime" else "off" }
         rows += K.switchRow("ui_shield", "green", "Roblox-safe words", "So Roblox doesn't hide your message with ####", prefs.robloxSafe) { prefs.robloxSafe = it }
         return K.group(rows)
