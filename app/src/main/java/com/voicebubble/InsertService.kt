@@ -23,7 +23,7 @@ class InsertService : AccessibilityService() {
     private var lastEditable: AccessibilityNodeInfo? = null
 
     // The bubble moves on top of the keyboard while this service is on (see BubbleService.addBubble).
-    override fun onServiceConnected() { instance = this; BubbleService.instance?.reattach() }
+    override fun onServiceConnected() { instance = this; runCatching { Adapt.forgetHints(this) }; BubbleService.instance?.reattach() }
     override fun onDestroy() { instance = null; BubbleService.instance?.reattach(); super.onDestroy() }
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         instance = null
@@ -54,7 +54,8 @@ class InsertService : AccessibilityService() {
         val l = last ?: return
         if (!Prefs(this).learnFixes) return
         if (!runCatching { l.node.refresh() }.getOrDefault(false)) return
-        val now = if (l.node.isShowingHintText) "" else l.node.text?.toString().orEmpty()
+        val now = textIn(l.node)
+        if (now.isBlank()) return   // sent or cleared: nothing was corrected
         val (heard, meant) = Learn.correctionPair(l.newText, now, l.at, l.at + l.piece.length) ?: return
         last = null   // one offer per dictation (and undo no longer applies to edited text)
         if (Adapt.fixes(this).any { it.say.equals(heard, true) && it.write == meant }) return
@@ -114,24 +115,43 @@ class InsertService : AccessibilityService() {
         })
     }
 
+    /** The keyboard's own line to this text box (Android 13+), or null. */
+    private fun keyboardLine(node: AccessibilityNodeInfo): android.accessibilityservice.InputMethod.AccessibilityInputConnection? {
+        if (android.os.Build.VERSION.SDK_INT < 33) return null
+        // Our own practice boxes: they share this thread, so an answer would only arrive after waiting for it.
+        if (node.packageName?.toString() == packageName || !node.isFocused) return null
+        val ime = inputMethod?.takeIf { it.currentInputStarted } ?: return null
+        // Only when the keyboard is in this very app.
+        if (ime.currentInputEditorInfo?.packageName != node.packageName?.toString()) return null
+        return ime.currentInputConnection
+    }
+
+    /** Is there real text in the box, or only its grey hint (see [BoxHint])? */
+    private fun look(node: AccessibilityNodeInfo): BoxHint.Box {
+        if (node.isShowingHintText) return BoxHint.Box.EMPTY
+        val shown = node.text?.toString().orEmpty()
+        // Hints are short: no need to ask about longer text.
+        val typed = if (shown.isEmpty() || shown.length > 60) null else runCatching {
+            if (android.os.Build.VERSION.SDK_INT < 33) null else keyboardLine(node)?.getSurroundingText(100, 100, 0)?.text?.toString()
+        }.getOrNull()
+        return BoxHint.check(shown, node.hintText?.toString(), node.packageName?.toString(), typed)
+    }
+
+    private fun textIn(node: AccessibilityNodeInfo) = if (look(node) == BoxHint.Box.TEXT) node.text?.toString().orEmpty() else ""
+
     /**
      * Types [piece] at the cursor the way a keyboard does (Android 13+), so the app scrolls and redraws as if you typed it.
      * True once the text box really changed; false = not possible here, use "set text".
      */
-    private fun typeLikeKeyboard(node: AccessibilityNodeInfo, piece: String, before: String): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 33) return false
-        // Our own practice boxes: they share this thread, so the text would only arrive after the waiting below.
-        if (node.packageName?.toString() == packageName) return false
+    private fun typeLikeKeyboard(node: AccessibilityNodeInfo, piece: String): Boolean {
+        val before = node.text?.toString().orEmpty()
         return runCatching {
-            val ime = inputMethod?.takeIf { it.currentInputStarted } ?: return false
-            // Only when the keyboard is in this very app.
-            if (ime.currentInputEditorInfo?.packageName != node.packageName?.toString()) return false
-            val typing = ime.currentInputConnection ?: return false
+            val typing = keyboardLine(node) ?: return false
             typing.commitText(piece, 1, null)
             // It arrives a moment later. If it never does, "set text" puts the same result in, so nothing is typed twice.
             repeat(15) {
                 Thread.sleep(20)
-                if (node.refresh() && (if (node.isShowingHintText) "" else node.text?.toString().orEmpty()) != before) return true
+                if (node.refresh() && node.text?.toString().orEmpty() != before) return true
             }
             false
         }.getOrDefault(false)
@@ -141,7 +161,7 @@ class InsertService : AccessibilityService() {
     private fun lastStillThere(): LastInsert? {
         val l = last ?: return null
         if (!runCatching { l.node.refresh() }.getOrDefault(false)) return null
-        val now = if (l.node.isShowingHintText) "" else l.node.text?.toString().orEmpty()
+        val now = textIn(l.node)
         return if (now == l.newText) l else null
     }
 
@@ -211,7 +231,8 @@ class InsertService : AccessibilityService() {
     /** Puts [text] at the cursor of the selected text box. False when there is no text box. */
     fun insert(text: String): Boolean {
         val node = focusedEditable() ?: return false
-        val current = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
+        val box = look(node)
+        val current = if (box == BoxHint.Box.TEXT) node.text?.toString().orEmpty() else ""
         var start = node.textSelectionStart
         var end = node.textSelectionEnd
         val cursorKnown = current.isEmpty() || (start in 0..current.length && end in 0..current.length)
@@ -225,7 +246,7 @@ class InsertService : AccessibilityService() {
         if (after.isNotEmpty() && !after.first().isWhitespace()) piece = "$piece "
         val newText = before + piece + after
 
-        if ((cursorKnown && typeLikeKeyboard(node, piece, current)) || setText(node, newText, before.length + piece.length)) {
+        if ((cursorKnown && typeLikeKeyboard(node, piece)) || (box != BoxHint.Box.PROBABLY_EMPTY && setText(node, newText, before.length + piece.length))) {
             last = LastInsert(node, current, newText, before.length, piece)
             return true
         }

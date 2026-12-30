@@ -297,3 +297,20 @@ class SteadyTopTest {
         s.closed(); org.junit.Assert.assertEquals(1400, s.settle(1400, 9000))
     }
 }
+
+class BoxHintTest {
+    private fun c(shown: String, hint: String? = null, app: String = "com.whatsapp", typed: String? = null) = BoxHint.check(shown, hint, app, typed)
+    @org.junit.Test fun whatsAppsHintIsNotText() {
+        org.junit.Assert.assertEquals(BoxHint.Box.EMPTY, c("הודעה"))
+        org.junit.Assert.assertEquals(BoxHint.Box.EMPTY, c("Message", typed = ""))
+        org.junit.Assert.assertEquals(BoxHint.Box.EMPTY, c("Comment…", hint = "Comment…", app = "x"))
+        // Any other app or language: the keyboard's line to the box knows.
+        org.junit.Assert.assertEquals(BoxHint.Box.PROBABLY_EMPTY, c("Say something", app = "x", typed = ""))
+    }
+    @org.junit.Test fun realTextStays() {
+        org.junit.Assert.assertEquals(BoxHint.Box.TEXT, c("הודעה", typed = "הודעה"))   // you really typed it
+        org.junit.Assert.assertEquals(BoxHint.Box.TEXT, c("hello there"))
+        org.junit.Assert.assertEquals(BoxHint.Box.TEXT, c("Message", app = "x"))
+        org.junit.Assert.assertEquals(BoxHint.Box.TEXT, c("a long text ".repeat(9), app = "x", typed = ""))
+    }
+}

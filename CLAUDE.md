@@ -94,6 +94,8 @@ Full history, decisions and to-dos: `memory/MEMORY-BOOK.md` in the private repo
 - Typing into apps (`InsertService.insert`): on Android 13+ like a keyboard (`flagInputMethodEditor`, `commitText`), else as a
   fallback "set text" + a cursor nudge (`showCursor`): YouTube comments looked blank after "set text". No Undo button
   after typing (the owner removed it, the keyboard has one); "scratch that" still works.
+- An empty WhatsApp box reports its grey hint ("הודעה" / "Message") as text: always read a box through `InsertService.textIn` /
+  `BoxHint`, never `node.text` alone.
 - Bubble height above the keyboard goes through `SteadyTop`: key balloons made the keyboard look taller and the bubble jump.
 - To see screens without a phone: Robolectric (native graphics) in a temporary test that draws activities to PNG (`ShadowChoreographer.setPaused(true)`
   + idle 40 ms per frame for animations); not kept in the repo.

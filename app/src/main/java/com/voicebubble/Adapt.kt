@@ -35,6 +35,18 @@ object Adapt {
 
     fun removeFix(c: Context, f: Shortcut) = saveFixes(c, fixes(c).filter { it != f })
 
+    /**
+     * Older versions could learn a chat box's grey hint as a correction ("hi" sent, the box shows "Message" again, so
+     * "hi" → "Message"). Takes those out, and the hint from your dictionary if it got there that way.
+     */
+    fun forgetHints(c: Context) {
+        val (bad, good) = fixes(c).partition { BoxHint.isKnown(it.write) }
+        if (bad.isEmpty()) return
+        saveFixes(c, good)
+        val words = bad.map { it.write }.toSet()
+        Words.saveDictionary(c, Words.dictionary(c).filter { it !in words })
+    }
+
     /** Applies remembered fixes: the exact misheard words become what you meant. */
     fun applyFixes(c: Context, text: String, capitalize: Boolean): String =
         if (!isOn(c)) text else Words.applyShortcuts(text, fixes(c), capitalize)
